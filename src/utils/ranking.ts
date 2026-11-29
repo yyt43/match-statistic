@@ -2,6 +2,17 @@ import type { Match, Player } from '../types';
 import type { AppLanguage } from '../i18n/data';
 
 /**
+ * 单败淘汰：把排序位置换算成「淘汰名次」（名次并列）。
+ * 第 1 名=冠军、第 2 名=亚军、第 3-4 名=四强（均记 3）、第 5-8 名=八强（均记 5）……
+ * 用于排行榜的「排名」列，避免同一轮被淘汰的选手被拆成不同名次。
+ */
+export function getEliminationPlacement(position: number): number {
+  if (position <= 1) return 1;
+  if (position === 2) return 2;
+  return 2 ** Math.floor(Math.log2(position - 1)) + 1;
+}
+
+/**
  * 单败淘汰头衔：根据排名与总轮次计算，按 language 返回本地化标题。
  */
 export function getEliminationTitleI18n(rank: number, totalRounds: number, language: AppLanguage): string {
