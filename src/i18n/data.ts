@@ -117,6 +117,10 @@ export const translations = {
     exportingSaving: '保存文件中...',
     exportingSimple: '导出中...',
     exportFailedAlert: '导出失败，请重试',
+    exportByStage: '按赛段',
+    stageNotCompleted: '该赛段尚未完成，暂不能导出',
+    exportStageExcelInfo: '将导出「{stage}」全部 {count} 个小组的排行榜，每个小组一张工作表',
+    exportStageImageInfo: '将导出「{stage}」全部 {count} 个小组的排行榜图片，每组一张',
 
     // Excel headers & content (for excelExport.ts)
     rankCol: '排名',
@@ -536,6 +540,10 @@ export const translations = {
     exportingSaving: 'Saving file...',
     exportingSimple: 'Exporting...',
     exportFailedAlert: 'Export failed, please retry',
+    exportByStage: 'By stage',
+    stageNotCompleted: 'This stage is not finished yet, cannot export',
+    exportStageExcelInfo: 'Export rankings for all {count} groups in "{stage}", one worksheet per group',
+    exportStageImageInfo: 'Export ranking images for all {count} groups in "{stage}", one image per group',
 
     // Excel headers & content
     rankCol: 'Rank',

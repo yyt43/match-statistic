@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Download, Camera, Trophy, Swords, Users, Calendar, AlertTriangle, GitBranch } from 'lucide-react';
+import { X, Download, Camera, Trophy, Swords, Users, Calendar, AlertTriangle, GitBranch, Layers } from 'lucide-react';
 import { RankingImageView } from './RankingImageView';
 import { FinalStandingsImageView } from './FinalStandingsImageView';
 import { MatchImageView } from '../matches/MatchImageView';
@@ -12,7 +12,7 @@ import { useLanguagePreference } from '../../i18n/context';
 import { formatText } from '../../i18n/data';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { isAbortError } from '../../utils/async';
-import { getGroupDisplayName } from '../../utils/multiStage';
+import { getGroupDisplayName, getOrderedStages, getStageGroups, isMultiStageCompetition } from '../../utils/multiStage';
 import { buildFinalStandings } from '../../utils/advancement';
 import { clampPreviewRound, resolvePreviewGroup } from './exportPreviewState';
 
@@ -44,6 +44,7 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
     () => useTournamentStore.getState().competition.currentGroupIndex,
   );
   const [previewRound, setPreviewRound] = useState(() => useTournamentStore.getState().viewRound);
+  const [stageFilterId, setStageFilterId] = useState<string | null>(null);
   const currentGroup = useCurrentGroup();
   const competition = useTournamentStore(state => state.competition);
   const { language, t } = useLanguagePreference();
@@ -60,12 +61,18 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
       const activeGroup = groups[state.competition.currentGroupIndex] ?? groups[0];
       setActiveType(initialType);
       setExportAllGroups(initialExportAll);
+      setStageFilterId(null);
       setGeneratingGroupIdx(0);
       setExportProgress(0);
       setPreviewGroupIndex(Math.max(0, groups.findIndex(group => group.id === activeGroup.id)));
       setPreviewRound(clampPreviewRound(activeGroup, state.viewRound));
     }
   }, [isOpen, initialType, initialExportAll]);
+
+  // 只有「排行榜」支持按赛段导出；切到其它类型时清空赛段选择。
+  useEffect(() => {
+    if (activeType !== 'ranking') setStageFilterId(null);
+  }, [activeType]);
 
   useEffect(() => () => exportAbortRef.current?.abort(), []);
 
@@ -85,21 +92,48 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
     return ms.length > 0 && ms.every(m => m.result !== 'pending');
   };
   const allAvailableGroupsRoundComplete = availableGroups.every(isGroupRoundComplete);
-  const canExportRanking = exportAllGroups ? allAvailableGroupsRoundComplete : isGroupRoundComplete(previewGroup);
+
+  // 按赛段导出：只列出多阶段赛事的赛段，赛段全部小组完成才可选。
+  const multiStage = isMultiStageCompetition(competition);
+  const orderedStages = multiStage ? getOrderedStages(competition) : [];
+  const selectedStage = orderedStages.find(stage => stage.id === stageFilterId) ?? null;
+  const stageGroups = selectedStage ? getStageGroups(competition, selectedStage) : [];
+  const stageGroupsWithData = stageGroups.filter(group => group.currentRound > 0);
+  const isStageCompleted = (stage: (typeof orderedStages)[number]): boolean => {
+    const groups = getStageGroups(competition, stage);
+    return groups.length > 0 && groups.every(group => group.status === 'completed');
+  };
+
+  const canExportRanking = selectedStage
+    ? stageGroups.length > 0 && stageGroups.every(group => group.status === 'completed')
+    : exportAllGroups
+      ? allAvailableGroupsRoundComplete
+      : isGroupRoundComplete(previewGroup);
   const rankingBlockedReason = !canExportRanking
-    ? (exportAllGroups ? t.blockedReasonAllImage : t.blockedReasonSingleImage)
+    ? (selectedStage
+        ? t.stageNotCompleted
+        : exportAllGroups ? t.blockedReasonAllImage : t.blockedReasonSingleImage)
     : '';
 
-  const groupsToExport: TournamentGroup[] = exportAllGroups
-    ? availableGroups
-    : [previewGroup];
+  const groupsToExport: TournamentGroup[] = selectedStage
+    ? stageGroupsWithData
+    : exportAllGroups
+      ? availableGroups
+      : [previewGroup];
 
   const handlePreviewGroup = (idx: number) => {
     const targetGroup = allGroups[idx];
     if (!targetGroup) return;
-    if (exportAllGroups) setExportAllGroups(false);
+    setExportAllGroups(false);
+    setStageFilterId(null);
     setPreviewGroupIndex(idx);
     setPreviewRound(Math.max(1, targetGroup.currentRound));
+  };
+
+  const handleSelectStage = (stageId: string) => {
+    setActiveType('ranking');
+    setExportAllGroups(true);
+    setStageFilterId(stageId);
   };
 
   const handleDownload = async () => {
@@ -109,7 +143,7 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
     setExportProgress(0);
 
     try {
-      if (exportAllGroups) {
+      if (selectedStage || exportAllGroups) {
         if (activeType === 'standings') {
           await generateImage(
             'standings-image',
@@ -136,7 +170,10 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
             : activeType === 'match'
               ? formatText(t.roundN, { round: targetRound })
               : (language === 'en' ? 'Bracket' : '淘汰签表');
-          await generateImage(elementId, `${targetGroup.name}-${suffix}`, {
+          const fileName = selectedStage
+            ? `${selectedStage.name}-${targetGroup.name}-${suffix}`
+            : `${targetGroup.name}-${suffix}`;
+          await generateImage(elementId, fileName, {
             signal: controller.signal,
             onProgress: percent => {
               setExportProgress(Math.round(((i + percent / 100) / groupsToExport.length) * 100));
@@ -269,15 +306,43 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
             )}
           </div>
 
+          {multiStage && activeType === 'ranking' && (
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-slate-500 shrink-0" />
+              <span className="text-xs text-slate-500 shrink-0">{t.exportByStage}</span>
+              <div className="flex gap-1.5 flex-wrap">
+                {orderedStages.map(stage => {
+                  const completed = isStageCompleted(stage);
+                  const active = stageFilterId === stage.id;
+                  return (
+                    <button
+                      key={stage.id}
+                      onClick={() => handleSelectStage(stage.id)}
+                      disabled={!completed}
+                      title={completed ? stage.name : t.stageNotCompleted}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+                        active
+                          ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
+                          : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800 border border-transparent'
+                      }`}
+                    >
+                      {stage.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {hasMultipleGroups && activeType !== 'standings' && (
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-slate-500 shrink-0" />
               <div className="flex gap-1.5 flex-wrap">
                 <button
-                  onClick={() => setExportAllGroups(true)}
+                  onClick={() => { setStageFilterId(null); setExportAllGroups(true); }}
                   disabled={!hasAvailableGroups}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                    exportAllGroups
+                    exportAllGroups && !selectedStage
                       ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
                       : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800 border border-transparent'
                   }`}
@@ -289,7 +354,7 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
                     key={group.id}
                     onClick={() => handlePreviewGroup(idx)}
                     className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                      !exportAllGroups && idx === previewGroupIndex
+                      !exportAllGroups && !selectedStage && idx === previewGroupIndex
                         ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
                         : 'bg-slate-800/50 text-slate-400 hover:bg-slate-800 border border-transparent'
                     }`}
@@ -337,6 +402,21 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
           )}
           {isGenerating ? (
             captureView
+          ) : selectedStage ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <Layers className="w-12 h-12 text-gold-400/50 mb-4" />
+              <p className="text-slate-300 font-medium mb-2">
+                {formatText(t.exportStageImageInfo, {
+                  stage: selectedStage.name,
+                  count: stageGroupsWithData.length,
+                })}
+              </p>
+              <div className="max-w-md space-y-1.5 text-slate-500 text-sm">
+                <p>· {t.exportAllGroupsTip1}</p>
+                <p>· {t.exportAllGroupsTip2}</p>
+                <p>· {formatText(t.exportAllGroupsTip4, { count: stageGroupsWithData.length })}</p>
+              </div>
+            </div>
           ) : exportAllGroups ? (
             activeType === 'standings' ? (
               <div className="flex justify-center min-w-fit">

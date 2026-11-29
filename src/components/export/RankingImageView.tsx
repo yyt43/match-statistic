@@ -1,7 +1,7 @@
 import { useCurrentGroup } from '../../store/useTournamentStore';
 import { useMemo, useState, useEffect } from 'react';
 import type { TournamentGroup } from '../../types';
-import { getEliminationTitleI18n, getEliminatedRound, getPlayerMatchHistory } from '../../utils/ranking';
+import { getEliminationPlacement, getEliminationTitleI18n, getEliminatedRound, getPlayerMatchHistory } from '../../utils/ranking';
 import { getRankedPlayers } from '../../utils/swissPairing';
 import { useLanguagePreference } from '../../i18n/context';
 import { formatText } from '../../i18n/data';
@@ -123,6 +123,8 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
           <tbody>
             {rankedPlayers.map((player, index) => {
               const rank = index + 1;
+              // 单败淘汰已完成时展示「淘汰名次」（同轮淘汰并列：冠军 1、亚军 2、四强 3、八强 5…）
+              const displayRank = isCompleted && isSingleElimination ? getEliminationPlacement(rank) : rank;
               const history = getPlayerMatchHistory(player.id, currentGroup.matches, currentGroup.totalRounds);
               const bgColor = index % 2 === 0 ? 'rgba(30, 41, 59, 0.4)' : 'rgba(30, 41, 59, 0.7)';
               const rankColor = rank === 1 ? '#facc15' : '#cbd5e1';
@@ -139,7 +141,7 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
 
               return (
                 <tr key={player.id} style={{ background: bgColor }}>
-                  <td style={{ ...tdBase, color: rankColor, fontWeight: 700 }}>{rank}</td>
+                  <td style={{ ...tdBase, color: rankColor, fontWeight: 700 }}>{displayRank}</td>
                   <td style={{ ...tdBase, color: '#facc15', fontFamily: 'monospace', fontWeight: 700 }}>
                     {player.participantCode ?? '-'}
                   </td>

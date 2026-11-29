@@ -109,8 +109,44 @@ describe('excel export data', () => {
   });
 });
 
-describe('excel sheet names', () => {
-  it('shortens long labels and keeps room for the suffix', () => {
+function createEliminationGroup(status: TournamentGroup['status'] = 'completed'): TournamentGroup {
+  const players = createPlayersFromNames(['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8']);
+  players.forEach((player, index) => {
+    player.participantCode = `A0${index + 1}`;
+    player.wins = index === 0 ? 3 : index === 1 ? 2 : index < 4 ? 1 : 0;
+    player.losses = index === 0 ? 0 : index === 1 ? 1 : 2;
+  });
+
+  return {
+    id: 'group-elim',
+    name: 'A',
+    currentRound: 3,
+    totalRounds: 3,
+    status,
+    players,
+    matches: [],
+    createdAt: '2026-09-11T00:00:00.000Z',
+    pairingType: 'single_elimination',
+    gameType: 'bo3',
+    roundGameTypes: ['bo3', 'bo3', 'bo3'],
+  };
+}
+
+describe('excel ranking placements', () => {
+  it('shares placements for same-round losers in a completed single-elimination group', () => {
+    const rows = getRankingTableData(createEliminationGroup('completed'), 'zh').rows;
+
+    expect(rows.map(row => row[0])).toEqual([1, 2, 3, 3, 5, 5, 5, 5]);
+  });
+
+  it('keeps sequential ranks while the single-elimination group is unfinished', () => {
+    const rows = getRankingTableData(createEliminationGroup('in_progress'), 'zh').rows;
+
+    expect(rows.map(row => row[0])).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+});
+
+describe('excel sheet names', () => {  it('shortens long labels and keeps room for the suffix', () => {
     const longLabel = 'x'.repeat(40);
     expect(sanitizeSheetName(longLabel)).toBe('x'.repeat(31));
 

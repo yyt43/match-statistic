@@ -1,7 +1,7 @@
 import type { Player, Match, GameType, PairingType, TournamentGroup } from '../../types';
 import type { FinalStandingPlace } from '../advancement';
 import type { StageAdvancementRecord } from '../../types';
-import { getEliminationTitleI18n, getEliminatedRound } from '../ranking';
+import { getEliminationTitleI18n, getEliminatedRound, getEliminationPlacement } from '../ranking';
 import { sortPlayers } from '../swissPairing';
 import { translations, formatText, type AppLanguage } from '../../i18n/data';
 import { writeExcelWorkbook, type ExcelExportOptions } from './excelWorkbook';
@@ -191,27 +191,30 @@ export function getRankingTableData(group: TournamentGroup, language: AppLanguag
       : (player.eliminated && !(isCompleted && isSingleElim))
         ? `${baseDisplayName}${t.eliminatedMark}`
         : baseDisplayName;
-    const rank = index + 1;
     const participantCode = player.participantCode?.trim() ?? '';
     const uid = player.profile?.uid?.trim() ?? '';
 
     if (isSingleElimination) {
+      const position = index + 1;
+      // 单败淘汰按「淘汰名次」展示排名（同轮淘汰并列），赛段未完成时退回顺序名次。
+      const rank = group.status === 'completed' ? getEliminationPlacement(position) : position;
       const eliminatedRound = getEliminatedRound(player, group.matches);
       const eliminatedText = eliminatedRound !== null
         ? formatText(t.eliminatedRound, { round: eliminatedRound })
-        : rank === 1 ? t.champion : '-';
+        : position === 1 ? t.champion : '-';
       return [
         rank,
         participantCode,
         displayName,
         uid,
         group.status === 'completed'
-          ? getEliminationTitleI18n(rank, group.totalRounds, language)
+          ? getEliminationTitleI18n(position, group.totalRounds, language)
           : '-',
         `${player.wins}-${player.losses}`,
         eliminatedText,
       ];
     } else {
+      const rank = index + 1;
       const row: (string | number)[] = [
         rank,
         participantCode,
@@ -495,6 +498,33 @@ export async function exportAllGroupsRankingToExcel(
   await writeFinalExcelWorkbook(
     withExtras(sheets, extras),
     `${competitionName}-${t.allGroups} ${t.ranking}.xlsx`,
+    options
+  );
+}
+
+/**
+ * 按赛段导出排行榜：一个赛段的所有小组放进同一个 Excel，每个小组一张工作表。
+ * 工作表名带赛段前缀，文件名带赛段名，方便和「全部小组」导出区分。
+ */
+export async function exportStageRankingToExcel(
+  groups: TournamentGroup[],
+  competitionName: string,
+  stageName: string,
+  language: AppLanguage = 'zh',
+  options?: ExcelExportOptions,
+  extras?: ExcelExportExtras
+): Promise<void> {
+  const t = translations[language];
+  const sheets: Array<{ name: string; rows: (string | number)[][] }> = [];
+  groups.forEach(group => {
+    if (group.currentRound === 0) return;
+    const { headers, rows } = getRankingTableData(group, language);
+    const data: (string | number)[][] = [headers, ...rows];
+    sheets.push({ name: `${getSheetLabel(group, extras)}-${t.ranking}`, rows: data });
+  });
+  await writeFinalExcelWorkbook(
+    withExtras(sheets, extras),
+    `${competitionName}-${stageName}-${t.ranking}.xlsx`,
     options
   );
 }
