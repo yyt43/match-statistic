@@ -271,17 +271,17 @@ export function EventFlowDiagram({
           if (element) nodeRefs.current.set(stage.id, element);
           else nodeRefs.current.delete(stage.id);
         }}
-        className="w-full rounded-lg border border-slate-700/60 bg-slate-900/50 px-3 py-2 text-[11px] text-slate-300"
+        className="w-full min-w-0 rounded-lg border border-slate-700/60 bg-[#101927] px-3 py-2 text-sm text-slate-300 [overflow-wrap:anywhere]"
       >
         <div className="font-medium text-slate-100">
           {stage.name || (isEnglish ? 'Untitled stage' : '未命名赛段')}
         </div>
-        <div className="text-[10px] text-slate-500">
+        <div className="text-xs text-slate-400">
           {describeStageKind(stage.kind, isEnglish)}
           {stage.note ? ` · ${stage.note}` : ''}
         </div>
         {showRules && (
-          <div className="mt-0.5 space-y-0.5 text-[10px] text-gold-400/80">
+          <div className="mt-1 space-y-1 text-xs text-slate-300">
             {rules.map(rule => (
               <div key={rule.id}>
                 {describeRule(rule, isEnglish, nameById.get(rule.targetStageId || fallback?.id || ''))}
@@ -296,7 +296,7 @@ export function EventFlowDiagram({
   return (
     <div className={className}>
       {direction === 'vertical' ? (
-        <div ref={containerRef} className="relative flex flex-col gap-4 pr-5">
+        <div ref={containerRef} className="relative flex min-w-0 flex-col gap-4 pr-5">
           <svg
             className="pointer-events-none absolute inset-0 h-full w-full text-slate-600"
             aria-hidden="true"

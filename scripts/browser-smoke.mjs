@@ -290,7 +290,9 @@ try {
     await runTouchWorkspaceSmoke(browser, viewport);
   }
 
-  console.log('Browser smoke test passed: desktop and tablet layouts, 320px and 390px touch navigation, roster import, start event, scoring, JSON/Excel/PNG exports, persistence, tab lock, language switching.');
+  await runSetupPageSmoke(browser);
+
+  console.log('Browser smoke test passed: entry and multi-stage setup, desktop and tablet layouts, 320px and 390px touch navigation, roster import, start event, scoring, JSON/Excel/PNG exports, persistence, tab lock, language switching.');
 } finally {
   await browser?.close();
   server.kill();
@@ -436,6 +438,89 @@ async function assertNoHorizontalOverflow(page, context) {
 async function tapWorkspaceSection(page, sections, section) {
   await workspaceNavigation(page).getByRole('button', { name: sections[section], exact: true }).tap();
   await assertCompactWorkspace(page, sections, section);
+}
+
+async function runSetupPageSmoke(browser) {
+  const context = await browser.newContext({ viewport: desktopViewport });
+  try {
+    const page = await context.newPage();
+    await preparePage(page);
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+    const entryButtons = page.getByRole('button', { name: '进入设置', exact: true });
+    await entryButtons.first().waitFor();
+    await page.waitForFunction(() => {
+      const buttons = Array.from(document.querySelectorAll('main button'));
+      return buttons.some(button => button.textContent.includes('进入设置') && !button.disabled);
+    });
+    const widths = [320, 390, 768, 1280];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      await assertNoHorizontalOverflow(page, width + 'px Chinese entry');
+    }
+    await page.getByTitle('Switch to English').click();
+    await page.getByRole('heading', { name: 'Poetic · Tournament Results System', exact: true }).waitFor();
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      await assertNoHorizontalOverflow(page, width + 'px English entry');
+    }
+    const singleCard = page.getByRole('region', { name: 'Single-stage event', exact: true });
+    const multiCard = page.getByRole('region', { name: 'Multi-stage event', exact: true });
+    const [singleBox, multiBox] = await Promise.all([singleCard.boundingBox(), multiCard.boundingBox()]);
+    assert.ok(singleBox && multiBox && Math.abs(singleBox.y - multiBox.y) <= 1, 'Desktop entry cards should share a row');
+    await multiCard.getByRole('button', { name: 'Open setup', exact: true }).click();
+    await page.getByRole('heading', { name: 'Multi-stage rules', exact: true }).waitFor();
+
+    const stageCards = page.locator('section[id^="stage-card-"]');
+    const poetry = page.getByRole('button', { name: 'Poetry Cup S3 preset', exact: true });
+    await poetry.click();
+    assert.equal(await poetry.getAttribute('aria-pressed'), 'true');
+    assert.equal(await stageCards.count(), 3);
+    await page.getByRole('button', { name: 'Expand stage 1', exact: true }).click();
+    const stageName = page.getByRole('textbox', { name: 'Stage 1 name', exact: true });
+    await stageName.fill('Qualifying round');
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      await assertNoHorizontalOverflow(page, width + 'px expanded Poetry preset');
+    }
+    await page.getByTitle('Switch to Chinese').click();
+    assert.equal(await page.getByRole('textbox', { name: '第1赛段名称' }).inputValue(), 'Qualifying round');
+    await page.getByRole('button', { name: '共鸣杯预设', exact: true }).click();
+    assert.equal(await stageCards.count(), 2);
+    await page.getByRole('button', { name: '展开第2赛段', exact: true }).click();
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      await assertNoHorizontalOverflow(page, width + 'px expanded Resonance preset');
+    }
+
+    // Create an event through the real setup route, then verify the redesigned
+    // entry page still resumes it and asks before replacing it.
+    await page.getByRole('button', { name: '空白搭建', exact: true }).click();
+    await page.getByRole('button', { name: '添加赛段', exact: true }).click();
+    assert.equal(await stageCards.count(), 2);
+    await stageCards.last().getByRole('button', { name: '删除赛段', exact: true }).click();
+    assert.equal(await stageCards.count(), 1);
+    await page.getByLabel('赛事名称', { exact: true }).fill('Multi-stage preview smoke');
+    await page.getByRole('button', { name: '进入赛事设置', exact: true }).click();
+    const setupReplace = page.getByRole('dialog', { name: '替换当前赛事？', exact: true });
+    await page.waitForFunction(() => location.hash === '#/workspace' || Boolean(document.querySelector('[role="dialog"]')));
+    if (await setupReplace.isVisible()) {
+      await setupReplace.getByRole('button', { name: '替换并继续', exact: true }).click();
+    }
+    await page.waitForURL('**/#/workspace', { waitUntil: 'domcontentloaded' });
+    await workspacePanel(page, 'format').waitFor();
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: '继续当前赛事', exact: true }).waitFor();
+    await page.getByText('Multi-stage preview smoke', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '进入设置', exact: true }).first().click();
+    const replace = page.getByRole('dialog', { name: '替换当前赛事', exact: true });
+    await replace.getByRole('button', { name: '取消', exact: true }).click();
+    await page.getByRole('button', { name: '继续当前赛事', exact: true }).click();
+    await page.waitForURL('**/#/workspace');
+    await workspacePanel(page, 'format').waitFor();
+    console.log('Entry and multi-stage setup smoke passed.');
+  } finally {
+    await context.close();
+  }
 }
 
 async function runTouchWorkspaceSmoke(browser, viewport) {

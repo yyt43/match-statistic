@@ -25,8 +25,8 @@ This project is suited for tournament management, club events, team activities, 
 ## Key Highlights
 
 - Multi-group tournament management: manage multiple groups, formats, and rounds in one event
-- Event type selection: single-stage or multi-stage on the home page; the single-stage flow stays unchanged
-- Multi-stage events: configure stages and formats first, then work in the same workspace, with one advancement confirmation per stage; start from a blank setup or load a built-in event preset
+- Event entry: the home page presents the saved event, single-stage and multi-stage setup options, and JSON import in distinct sections, using the same visual style as the workspace
+- Multi-stage events: configure stages and formats first, then work in the same workspace, with one advancement confirmation per stage. Start from a blank setup or load the Poetry Cup S3 or Resonance Cup preset. Desktop layouts place stage editing beside rule checks and the event flow diagram, while narrow screens stack these sections vertically
 - General advancement model: each stage declares "who advances where" (selection conditions + target stage) and "how arrivals line up" (order + same-group handling); stage rounds are derived by default, and both Swiss and single-elimination rounds can be set by hand (elimination rounds are capped by the theoretical depth)
 - Poetry Cup S3 preset: group stage (groups A-D, 32 players each, 5 Swiss rounds of BO3), breakout stage (4-1 players from ranks 3-6, paired 3 vs 6 and 4 vs 5), playoffs (fixed 16-player seeds); every field stays editable after loading
 - Resonance Cup preset: four 32-player groups play five BO3 Swiss rounds, the top four from each group advance to 16-player playoffs, and playoff series are BO3 / BO5 / BO5 / BO7; every field stays editable after loading
