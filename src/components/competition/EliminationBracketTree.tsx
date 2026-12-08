@@ -107,7 +107,7 @@ export function EliminationBracketTree({
     return (
       <div className="flex min-h-48 w-full items-center justify-center gap-2 py-12 text-sm text-slate-500">
         <CircleDot className="h-4 w-4" />
-        {isEnglish ? 'No bracket yet' : '暂无签表'}
+        {isEnglish ? 'No bracket yet' : '暂无数据'}
       </div>
     );
   }

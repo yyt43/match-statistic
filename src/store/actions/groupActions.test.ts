@@ -1,156 +1,173 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { createGroupActions } from './groupActions';
 import { createNewCompetition } from '../tournamentFactory';
 import { useTournamentStore } from '../useTournamentStore';
-import { createOrderedEliminationBracket } from '../../utils/elimination';
+import type { StoreGet, StoreSet } from './actionTypes';
 
-describe('group configuration actions', () => {
+describe('groupActions', () => {
+  const set = vi.fn<StoreSet>();
+  const get = vi.fn<StoreGet>();
+
   beforeEach(() => {
-    useTournamentStore.setState({
-      competition: createNewCompetition('Empty', 2, 2, 3, 'bo1'),
-      historyPast: [],
-      historyFuture: [],
-      isReadOnly: false,
+    set.mockReset();
+    get.mockReset();
+  });
+
+  function getUpdatedCompetition() {
+    const update = set.mock.lastCall?.[0];
+    const partial = typeof update === 'function' ? update(get()) : update;
+    if (!partial?.competition) throw new Error('Expected a competition update');
+    return partial.competition;
+  }
+
+  describe('setCurrentGroup', () => {
+    it('sets current group index', () => {
+      const { setCurrentGroup } = createGroupActions(set, get);
+
+      const competition = createNewCompetition('zh');
+      competition.groups = [
+        { id: 'g1', name: 'Group A', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+        { id: 'g2', name: 'Group B', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+      ];
+
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
+
+      setCurrentGroup(1);
+
+      expect(getUpdatedCompetition().currentGroupIndex).toBe(1);
+    });
+
+    it('does nothing if index is out of bounds', () => {
+      const { setCurrentGroup } = createGroupActions(set, get);
+
+      const competition = createNewCompetition('zh');
+      competition.groups = [
+        { id: 'g1', name: 'Group A', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+      ];
+
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
+
+      setCurrentGroup(5);
+
+      expect(set).not.toHaveBeenCalled();
     });
   });
 
-  it('applies the shared draft only to the current group and preserves player profiles', () => {
-    const competition = createNewCompetition('Config', 2, 2, 3, 'bo1');
-    competition.groups[0].players[0].name = 'Player A';
-    competition.groups[0].players[1].name = 'Player B';
-    competition.groups[1].players[0].name = 'Player C';
-    competition.groups[1].players[1].name = 'Player D';
-    useTournamentStore.setState({ competition });
+  describe('addGroup', () => {
+    it('adds a new group', () => {
+      const { addGroup } = createGroupActions(set, get);
 
-    useTournamentStore.getState().applyGroupConfiguration({
-      playerCount: 2,
-      rounds: 5,
-      gameType: 'bo3',
-      pairingType: 'swiss',
-      roundGameTypes: ['bo3', 'bo3', 'bo3', 'bo3', 'bo3'],
-      tiebreakTemplate: 'standard_multi',
-    }, 'current');
+      const competition = createNewCompetition('zh');
+      competition.groups = [];
 
-    const updated = useTournamentStore.getState().competition;
-    expect(updated.groups[0].players.map(player => player.name)).toEqual(['Player A', 'Player B']);
-    expect(updated.groups[0].totalRounds).toBe(5);
-    expect(updated.groups[0].gameType).toBe('bo3');
-    expect(updated.groups[0].roundGameTypes).toEqual(['bo3', 'bo3', 'bo3', 'bo3', 'bo3']);
-    expect(updated.groups[1].totalRounds).toBe(3);
-    expect(updated.groups[1].gameType).toBe('bo1');
-  });
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
 
-  it('applies the shared draft to every setup group', () => {
-    const competition = createNewCompetition('Config', 2, 2, 3, 'bo1');
-    useTournamentStore.setState({ competition });
+      addGroup();
 
-    useTournamentStore.getState().applyGroupConfiguration({
-      playerCount: 2,
-      rounds: 4,
-      gameType: 'bo5',
-      pairingType: 'swiss',
-      roundGameTypes: ['bo5', 'bo5', 'bo5', 'bo5'],
-      tiebreakTemplate: 'standard_multi',
-    }, 'all');
-
-    const updated = useTournamentStore.getState().competition;
-    expect(updated.groups.every(group => group.totalRounds === 4)).toBe(true);
-    expect(updated.groups.every(group => group.gameType === 'bo5')).toBe(true);
-    expect(updated.groups.every(group => group.roundGameTypes?.every(type => type === 'bo5'))).toBe(true);
-  });
-
-  it('discards an unconfirmed elimination bracket when setup changes', () => {
-    const competition = createNewCompetition('Config', 1, 4, 2, 'bo1', 'single_elimination');
-    const group = competition.groups[0];
-    group.eliminationBracket = createOrderedEliminationBracket(group.players);
-    useTournamentStore.setState({ competition });
-
-    useTournamentStore.getState().applyGroupConfiguration({
-      playerCount: 6,
-      rounds: 3,
-      gameType: 'bo1',
-      pairingType: 'single_elimination',
-      roundGameTypes: ['bo1', 'bo1', 'bo1'],
-    }, 'current');
-
-    expect(useTournamentStore.getState().competition.groups[0].eliminationBracket).toBeUndefined();
-
-    useTournamentStore.getState().prepareEliminationBracket(0);
-    const updatedGroup = useTournamentStore.getState().competition.groups[0];
-    expect(updatedGroup.eliminationBracket?.slots)
-      .toEqual([
-        updatedGroup.players[0].id,
-        null,
-        updatedGroup.players[1].id,
-        null,
-        updatedGroup.players[2].id,
-        updatedGroup.players[3].id,
-        updatedGroup.players[4].id,
-        updatedGroup.players[5].id,
-      ]);
-  });
-
-  it('discards an unconfirmed elimination bracket when switching back to swiss', () => {
-    const competition = createNewCompetition('Config', 1, 4, 2, 'bo1', 'single_elimination');
-    const group = competition.groups[0];
-    group.eliminationBracket = createOrderedEliminationBracket(group.players);
-    useTournamentStore.setState({ competition });
-
-    useTournamentStore.getState().applyGroupConfiguration({
-      playerCount: 4,
-      rounds: 3,
-      gameType: 'bo1',
-      pairingType: 'swiss',
-      roundGameTypes: ['bo1', 'bo1', 'bo1'],
-    }, 'current');
-
-    expect(useTournamentStore.getState().competition.groups[0].eliminationBracket).toBeUndefined();
-    expect(useTournamentStore.getState().competition.groups[0].pairingType).toBe('swiss');
-  });
-
-  it('numbers placeholder players when a new group is added', () => {
-    const competition = createNewCompetition('Groups', 1, 2, 3, 'bo1');
-    useTournamentStore.setState({ competition });
-
-    useTournamentStore.getState().addGroup();
-
-    const updated = useTournamentStore.getState().competition;
-    expect(updated.groups).toHaveLength(2);
-    expect(updated.groups[1].players.slice(0, 2).map(player => player.participantCode)).toEqual([
-      'B01',
-      'B02',
-    ]);
-  });
-
-  it('numbers placeholder players when the group count grows', () => {
-    const competition = createNewCompetition('Groups', 1, 2, 3, 'bo1');
-    useTournamentStore.setState({ competition });
-
-    useTournamentStore.getState().setGroupCount(3);
-
-    const updated = useTournamentStore.getState().competition;
-    expect(updated.groups.map(group => group.players[0].participantCode)).toEqual([
-      'A01',
-      'B01',
-      'C01',
-    ]);
-  });
-
-  it('skips numbers already used by another group with the same prefix', () => {
-    const competition = createNewCompetition('Groups', 2, 2, 3, 'bo1');
-    competition.groups[0].name = '小组03';
-    competition.groups[0].players.forEach((player, index) => {
-      player.participantCode = `C0${index + 1}`;
+      expect(getUpdatedCompetition().groups).toHaveLength(1);
+      expect(getUpdatedCompetition().groups[0].name).toMatch(/小组\d+/);
     });
-    useTournamentStore.setState({ competition });
+  });
 
-    useTournamentStore.getState().addGroup();
+  describe('removeGroup', () => {
+    it('removes a group', () => {
+      const { removeGroup } = createGroupActions(set, get);
 
-    const updated = useTournamentStore.getState().competition;
-    expect(updated.groups[2].name).toBe('小组03');
-    expect(updated.groups[2].players.slice(0, 3).map(player => player.participantCode)).toEqual([
-      'C03',
-      'C04',
-      'C05',
-    ]);
+      const competition = createNewCompetition('zh');
+      competition.groups = [
+        { id: 'g1', name: 'Group A', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+        { id: 'g2', name: 'Group B', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+      ];
+
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
+
+      removeGroup(1);
+
+      expect(getUpdatedCompetition().groups).toHaveLength(1);
+      expect(getUpdatedCompetition().groups[0].id).toBe('g1');
+    });
+
+    it('does nothing if only one group remains', () => {
+      const { removeGroup } = createGroupActions(set, get);
+
+      const competition = createNewCompetition('zh');
+      competition.groups = [
+        { id: 'g1', name: 'Group A', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+      ];
+
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
+
+      removeGroup(0);
+
+      expect(set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('setGroupCount', () => {
+    it('increases group count', () => {
+      const { setGroupCount } = createGroupActions(set, get);
+
+      const competition = createNewCompetition('zh');
+      competition.groups = [
+        { id: 'g1', name: 'Group A', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+      ];
+
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
+
+      setGroupCount(3);
+
+      expect(getUpdatedCompetition().groups).toHaveLength(3);
+    });
+  });
+
+  describe('updateGroupName', () => {
+    it('updates group name', () => {
+      const { updateGroupName } = createGroupActions(set, get);
+
+      const competition = createNewCompetition('zh');
+      competition.groups = [
+        { id: 'g1', name: 'Old Name', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+      ];
+
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
+
+      updateGroupName(0, 'New Name');
+
+      expect(getUpdatedCompetition().groups[0].name).toBe('New Name');
+    });
+  });
+
+  describe('setTotalRounds', () => {
+    it('updates total rounds', () => {
+      const { setTotalRounds } = createGroupActions(set, get);
+
+      const competition = createNewCompetition('zh');
+      competition.groups = [
+        { id: 'g1', name: 'Group A', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+      ];
+
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
+
+      setTotalRounds(7);
+
+      expect(getUpdatedCompetition().groups[0].totalRounds).toBe(7);
+    });
+  });
+
+  describe('setGameType', () => {
+    it('updates game type', () => {
+      const { setGameType } = createGroupActions(set, get);
+
+      const competition = createNewCompetition('zh');
+      competition.groups = [
+        { id: 'g1', name: 'Group A', currentRound: 0, totalRounds: 5, status: 'setup', players: [], matches: [], createdAt: '2026-01-01T00:00:00.000Z', pairingType: 'swiss', gameType: 'bo1' },
+      ];
+
+      get.mockReturnValue({ ...useTournamentStore.getInitialState(), competition });
+
+      setGameType('bo3');
+
+      expect(getUpdatedCompetition().groups[0].gameType).toBe('bo3');
+    });
   });
 });

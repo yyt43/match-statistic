@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,6 +11,9 @@ const root = resolve(import.meta.dirname, '..');
 const appPort = 4173;
 const appUrl = `http://127.0.0.1:${appPort}/`;
 const browserPath = findBrowser();
+const desktopViewport = { width: 1280, height: 900 };
+const setupSections = { format: 'Format', players: 'Players', data: 'Prepare' };
+const runningSections = { matches: 'Matches', ranking: 'Ranking', settings: 'Manage', exports: 'Export' };
 
 if (!browserPath) {
   console.log('Browser smoke test skipped: set BROWSER_PATH to Chrome or Edge.');
@@ -48,15 +52,12 @@ const server = spawn(process.execPath, [
   '--strictPort',
 ], {
   cwd: root,
-  stdio: 'ignore',
+  stdio: 'inherit',
 });
 
 let browser;
 try {
-  await waitFor(
-    () => fetch(appUrl, { signal: AbortSignal.timeout(1000) }),
-    15000
-  );
+  await waitForPreview(server);
 
   browser = await chromium.launch({
     executablePath: browserPath,
@@ -69,64 +70,26 @@ try {
       '--disable-dev-shm-usage',
     ],
   });
-  const context = await browser.newContext();
+  const context = await browser.newContext({ viewport: desktopViewport });
   const page = await context.newPage();
-  page.on('pageerror', error => console.error('[browser error]', error.message));
-  page.on('console', message => {
-    if (message.type() === 'error') console.error('[browser console]', message.text());
-  });
-  await page.addInitScript(() => {
-    localStorage.setItem('tournament-onboarding-v1', '1');
-    window.__capturedDownloads = [];
-    // CSP 收紧到 connect-src 'self' 后，页面内不能再 fetch(blob:)。
-    // 在创建 blob URL 时就把 Blob 本身存进 Map，后续直接用 blob.arrayBuffer() 读字节。
-    window.__capturedBlobs = new Map();
-    const originalCreateObjectURL = URL.createObjectURL;
-    URL.createObjectURL = function (object) {
-      const url = originalCreateObjectURL.call(URL, object);
-      try {
-        if (object instanceof Blob) window.__capturedBlobs.set(url, object);
-      } catch {
-        // 非 Blob 参数保持原生行为。
-      }
-      return url;
-    };
-    const originalClick = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function () {
-      if (this.download && this.href.startsWith('blob:')) {
-        window.__capturedDownloads.push({ name: this.download, href: this.href });
-        return;
-      }
-      originalClick.call(this);
-    };
-  });
-
-  await page.goto(appUrl, { waitUntil: 'networkidle' });
-  await page.getByTitle('Switch to English').click();
-  await page.waitForTimeout(300);
-  const switchedTitle = await page.locator('h1').first().textContent();
-  if (!switchedTitle?.includes('Poetic')) {
-    throw new Error(`Language switch failed; current title: ${switchedTitle ?? '<empty>'}`);
-  }
-  await waitForText(page, 'Poetic · Tournament Results System');
-  // 首页现在是赛事类型选择，进入单阶段赛事工作区后再继续。
-  await page.getByRole('button', { name: 'Open setup' }).first().click();
-  await page.getByText('Format', { exact: true }).waitFor();
-
-  await page.locator('input[type="file"][accept=".xlsx,.xls,.csv"]').last().setInputFiles(rosterFile);
-  await waitForText(page, 'Imported 4 player profiles across 1 group.');
-  await page.waitForFunction(() => Array.from(document.querySelectorAll('input')).some(input => input.value === 'Alice'));
-  await page.waitForFunction(() => Array.from(document.querySelectorAll('input')).some(input => input.value === '810000001'));
+  await preparePage(page);
+  await openSetup(page);
+  await assertResponsiveLayouts(page, setupSections, 'format', ['format', 'players', 'data']);
+  await importRosterProfiles(page);
+  await waitForRosterValues(page, ['Alice', '810000001', '81000001']);
   if (
     await page.getByText('Leaderboard', { exact: true }).count() > 0
     || await page.getByText('Match list', { exact: true }).count() > 0
   ) {
     throw new Error('The pre-start screen still renders ranking or match-table content.');
   }
-  const formatManagement = page.getByText('Format', { exact: true }).first();
-  const playerManagement = page.getByText('Players', { exact: true }).first();
+  const format = workspacePanel(page, 'format');
+  const formatManagement = format.getByRole('heading', { name: 'Format', exact: true });
+  const playerManagement = workspacePanel(page, 'players').getByRole('heading', { name: 'Players', exact: true });
+  const eventManagement = workspacePanel(page, 'data').getByRole('heading', { name: 'Start preparation', exact: true });
   await formatManagement.waitFor({ state: 'visible' });
   await playerManagement.waitFor({ state: 'visible' });
+  await eventManagement.waitFor({ state: 'visible' });
   const [formatBox, playerBox] = await Promise.all([
     formatManagement.boundingBox(),
     playerManagement.boundingBox(),
@@ -137,7 +100,7 @@ try {
   if (playerBox.y - formatBox.y > 60) {
     throw new Error('Management headings have an excessive gap after roster import.');
   }
-  const firstPlayerBox = await page
+  const firstPlayerBox = await workspacePanel(page, 'players')
     .locator('input')
     .evaluateAll(inputs => {
       const input = inputs.find(element => element.value === 'Alice');
@@ -155,7 +118,7 @@ try {
   if (settingsScrollerHeight < 180) {
     throw new Error(`Player list area is too short: ${settingsScrollerHeight}px`);
   }
-  const startAllGroupsButton = page.getByRole('button', { name: /^Start all groups/ });
+  const startAllGroupsButton = workspacePanel(page, 'data').getByRole('button', { name: 'Start all groups', exact: true });
   const startButtonInScroller = await startAllGroupsButton.evaluate(button =>
     Boolean(button.closest('.overflow-y-auto.p-4.space-y-4'))
   );
@@ -163,26 +126,25 @@ try {
     throw new Error('The start button is still inside the scrolling settings area.');
   }
 
-  await page.getByRole('button', { name: 'BO3', exact: true }).click();
-  const applyCurrent = page.getByRole('button', { name: 'Apply to this group' });
-  const applyAll = page.getByRole('button', { name: 'Apply to all groups' });
+  await format.getByRole('button', { name: 'BO3', exact: true }).click();
+  const applyCurrent = format.getByRole('button', { name: 'Apply to this group' });
+  const applyAll = format.getByRole('button', { name: 'Apply to all groups' });
   await applyCurrent.waitFor({ state: 'visible' });
   await applyAll.waitFor({ state: 'visible' });
   await applyCurrent.click();
 
-  await startAllGroupsButton.click();
-  await waitForText(page, 'Confirm tournament information');
-  const startDialog = page.getByRole('dialog').filter({ hasText: 'Confirm tournament information' });
-  if (!(await startDialog.innerText()).includes('BO3')) {
-    throw new Error('The applied BO3 format is missing from the start confirmation.');
-  }
-  await startDialog.getByRole('button', { name: 'Confirm and start' }).click();
+  await startEvent(page, 'click');
   await waitForText(page, 'Round 1 match list');
   if (await page.getByRole('button', { name: /^Groups/ }).count() > 0) {
     throw new Error('Group management is still visible after the event starts.');
   }
   await page.getByRole('button', { name: /^Round 1/ }).waitFor();
   await waitForText(page, 'W = Win');
+
+  await assertResponsiveLayouts(page, runningSections, 'matches', ['ranking', 'matches', 'settings']);
+  await workspacePanel(page, 'ranking').getByRole('heading', { name: 'Leaderboard', exact: true }).waitFor();
+  await workspacePanel(page, 'matches').getByText('Round 1 match list', { exact: true }).waitFor();
+  await workspacePanel(page, 'settings').getByRole('heading', { name: 'Tournament settings', exact: true }).waitFor();
 
   const importResultsButton = page.getByRole('button', { name: 'Import results' });
   const quickScoreButton = page.getByRole('button', { name: 'Quick score entry' });
@@ -312,10 +274,23 @@ try {
   await waitForText(secondPage, 'This tab is read-only');
   await secondPage.close();
 
+  await page.getByTitle('Help & instructions').click();
+  const help = page.getByRole('dialog').filter({ has: page.locator('a[href="mailto:2845850691@qq.com"]') });
+  await help.waitFor();
+  assert.match(await help.locator('a[href="mailto:2845850691@qq.com"]').innerText(), /Developer email/);
+  await help.getByRole('link', { name: 'Open the keyboard shortcuts page' }).click();
+  await page.getByRole('heading', { name: 'Keyboard shortcuts' }).waitFor();
+  await page.getByText('Ctrl/Cmd + Shift + S', { exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await page.waitForURL('**/#/workspace');
   await page.getByTitle('Switch to Chinese').click();
-  await waitForText(page, '诗意 · 比赛战绩统计系统');
+  await workspacePanel(page, 'matches').getByRole('heading', { name: '第 1 轮对阵表', exact: true }).waitFor();
 
-  console.log('Browser smoke test passed: import player profiles with UID/QQ, start event, open result import, export Excel and PNG, reload persistence, switch language.');
+  for (const viewport of [{ width: 320, height: 700 }, { width: 390, height: 844 }]) {
+    await runTouchWorkspaceSmoke(browser, viewport);
+  }
+
+  console.log('Browser smoke test passed: desktop and tablet layouts, 320px and 390px touch navigation, roster import, start event, scoring, JSON/Excel/PNG exports, persistence, tab lock, language switching.');
 } finally {
   await browser?.close();
   server.kill();
@@ -327,6 +302,196 @@ try {
   }
 }
 
+async function preparePage(page) {
+  page.on('pageerror', error => console.error('[browser error]', error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') console.error('[browser console]', message.text());
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('tournament-onboarding-v1', '1');
+    window.__capturedDownloads = [];
+    // CSP 收紧到 connect-src 'self' 后，页面内不能再 fetch(blob:)。
+    // 在创建 blob URL 时就把 Blob 本身存进 Map，后续直接用 blob.arrayBuffer() 读字节。
+    window.__capturedBlobs = new Map();
+    const originalCreateObjectURL = URL.createObjectURL;
+    URL.createObjectURL = function (object) {
+      const url = originalCreateObjectURL.call(URL, object);
+      try {
+        if (object instanceof Blob) window.__capturedBlobs.set(url, object);
+      } catch {
+        // 非 Blob 参数保持原生行为。
+      }
+      return url;
+    };
+    const originalClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download && this.href.startsWith('blob:')) {
+        window.__capturedDownloads.push({ name: this.download, href: this.href });
+        return;
+      }
+      originalClick.call(this);
+    };
+  });
+}
+
+async function openSetup(page, activate = 'click') {
+  await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+  await page.getByTitle('Switch to English')[activate]();
+  await page.getByRole('heading', { name: 'Poetic · Tournament Results System', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Open setup' }).first()[activate]();
+  await workspacePanel(page, 'format').getByRole('heading', { name: 'Format', exact: true }).waitFor();
+}
+
+function workspacePanel(page, section) {
+  return page.locator('#workspace-' + section);
+}
+
+function workspaceNavigation(page) {
+  return page.getByRole('navigation', { name: 'Workspace sections', exact: true });
+}
+
+async function importRosterProfiles(page) {
+  await workspacePanel(page, 'data').locator('input[type="file"][accept=".xlsx,.xls,.csv"]').setInputFiles(rosterFile);
+  await waitForText(page, 'Imported 4 player profiles across 1 group.');
+}
+
+async function waitForRosterValues(page, values) {
+  await page.waitForFunction(expected => {
+    const values = Array.from(document.querySelectorAll('#workspace-players input'), input => input.value);
+    return expected.every(value => values.includes(value));
+  }, values);
+}
+
+async function startEvent(page, activate) {
+  await workspacePanel(page, 'data').getByRole('button', { name: 'Start all groups', exact: true })[activate]();
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Confirm tournament information' });
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), /\bBO3\b/, 'The applied BO3 format is missing from start confirmation');
+  await dialog.getByRole('button', { name: 'Confirm and start', exact: true })[activate]();
+  await workspacePanel(page, 'matches').getByText('Round 1 match list', { exact: true }).waitFor();
+}
+
+async function assertResponsiveLayouts(page, sections, active, columns) {
+  for (const width of [768, 1279]) {
+    await page.setViewportSize({ width, height: 1024 });
+    await assertCompactWorkspace(page, sections, active);
+  }
+
+  await page.setViewportSize(desktopViewport);
+  assert.equal(await workspaceNavigation(page).count(), 0, '1280px: bottom navigation is still visible');
+  assert.equal(await page.getByRole('tablist', { name: 'Tournament workspace', exact: true }).count(), 0);
+  const boxes = [];
+  for (const section of columns) {
+    const panel = workspacePanel(page, section);
+    await panel.waitFor();
+    const box = await panel.boundingBox();
+    assert.ok(box, '1280px: workspace-' + section + ' has no visible bounds');
+    boxes.push(box);
+  }
+  assert.ok(boxes.every(box => Math.abs(box.y - boxes[0].y) <= 1), '1280px: workspace panels do not share a row');
+  for (let i = 1; i < boxes.length; i++) {
+    assert.ok(boxes[i - 1].x + boxes[i - 1].width <= boxes[i].x + 1, '1280px: workspace panels overlap or are out of order');
+  }
+  await assertNoHorizontalOverflow(page, 'desktop workspace');
+}
+
+async function assertCompactWorkspace(page, sections, active) {
+  const { width, height } = page.viewportSize();
+  const context = width + 'px workspace/' + active;
+  const nav = workspaceNavigation(page);
+  await nav.waitFor();
+  assert.equal(await nav.count(), 1, context + ': expected one visible Workspace sections navigation');
+  assert.equal(await page.getByRole('tablist', { name: 'Tournament workspace', exact: true }).count(), 0,
+    context + ': the old workspace tabs are still visible');
+
+  const navBox = await nav.boundingBox();
+  assert.ok(navBox && Math.abs(navBox.y + navBox.height - height) <= 1,
+    context + ': workspace navigation is not at the bottom of the viewport');
+  const targets = await nav.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-controls')));
+  assert.deepEqual(targets, Object.keys(sections).map(section => 'workspace-' + section), context + ': navigation targets');
+  assert.equal(await nav.locator('button[aria-current="true"]').count(), 1, context + ': expected exactly one current button');
+
+  for (const [section, label] of Object.entries(sections)) {
+    const button = nav.getByRole('button', { name: label, exact: true });
+    const current = await button.getAttribute('aria-current');
+    const selected = section === active;
+    assert.ok(selected ? current === 'true' : current === null || current === 'false',
+      context + ': unexpected aria-current for ' + label + ': ' + current);
+    const box = await button.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44 && box.x >= -1 && box.x + box.width <= width + 1,
+      context + ': touch target is too small or outside the viewport: ' + label);
+    const panel = workspacePanel(page, section);
+    assert.equal(await panel.count(), 1, context + ': expected one workspace-' + section + ' panel');
+    await panel.waitFor({ state: selected ? 'visible' : 'hidden' });
+  }
+  await assertNoHorizontalOverflow(page, context);
+}
+
+async function assertNoHorizontalOverflow(page, context) {
+  const { width } = page.viewportSize();
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(scrollWidth <= width, context + ': page overflows horizontally (' + scrollWidth + 'px)');
+}
+
+async function tapWorkspaceSection(page, sections, section) {
+  await workspaceNavigation(page).getByRole('button', { name: sections[section], exact: true }).tap();
+  await assertCompactWorkspace(page, sections, section);
+}
+
+async function runTouchWorkspaceSmoke(browser, viewport) {
+  const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await preparePage(page);
+    await openSetup(page, 'tap');
+    await assertCompactWorkspace(page, setupSections, 'format');
+
+    await tapWorkspaceSection(page, setupSections, 'data');
+    await importRosterProfiles(page);
+    await tapWorkspaceSection(page, setupSections, 'format');
+    const format = workspacePanel(page, 'format');
+    const draftRounds = format.getByText('Set rounds', { exact: true }).locator('..').getByRole('textbox');
+    await draftRounds.fill('7');
+    await format.getByRole('button', { name: 'BO3', exact: true }).tap();
+
+    await tapWorkspaceSection(page, setupSections, 'players');
+    await waitForRosterValues(page, ['Alice', '810000001', '81000001']);
+    const search = workspacePanel(page, 'players').getByRole('searchbox', { name: 'Search players by name, code, UID or QQ' });
+    await search.fill('Alice');
+    await tapWorkspaceSection(page, setupSections, 'data');
+    await tapWorkspaceSection(page, setupSections, 'players');
+    assert.equal(await search.inputValue(), 'Alice', 'Roster search was reset by navigation');
+    await tapWorkspaceSection(page, setupSections, 'format');
+    assert.equal(await draftRounds.inputValue(), '7', 'Unapplied round count was reset by navigation');
+    await format.getByRole('button', { name: 'Apply to this group', exact: true }).tap();
+
+    await tapWorkspaceSection(page, setupSections, 'data');
+    await startEvent(page, 'tap');
+    await assertCompactWorkspace(page, runningSections, 'matches');
+    await tapWorkspaceSection(page, runningSections, 'ranking');
+    await workspacePanel(page, 'ranking').getByRole('heading', { name: 'Leaderboard', exact: true }).waitFor();
+    await tapWorkspaceSection(page, runningSections, 'settings');
+    await workspacePanel(page, 'settings').getByRole('heading', { name: 'Tournament settings', exact: true }).waitFor();
+    await tapWorkspaceSection(page, runningSections, 'exports');
+    await workspacePanel(page, 'exports').getByRole('button', { name: 'Export JSON', exact: true }).tap();
+
+    const backup = await readCapturedBlob(page, 0, true);
+    assert.match(backup.fileName, /\.json$/i);
+    assert.ok(backup.size > 0, 'Mobile JSON backup is empty');
+    const [group] = backup.json.data.groups;
+    assert.equal(group.status, 'in_progress');
+    assert.equal(group.currentRound, 1);
+    assert.equal(group.totalRounds, 7);
+    assert.equal(group.matches.length, 2);
+    assert.deepEqual(group.players.map(player => player.name).sort(), ['Alice', 'Bob', 'Charlie', 'Diana']);
+    await tapWorkspaceSection(page, runningSections, 'matches');
+  } catch (error) {
+    throw new Error('Touch workspace smoke failed at ' + viewport.width + 'px: ' + error.message, { cause: error });
+  } finally {
+    await context.close();
+  }
+}
+
 async function waitForText(page, text) {
   await page.waitForFunction(
     value => document.body.textContent?.includes(value),
@@ -335,13 +500,13 @@ async function waitForText(page, text) {
   );
 }
 
-async function readCapturedBlob(page, index) {
+async function readCapturedBlob(page, index, decodeJson = false) {
   await page.waitForFunction(
     expected => (window.__capturedDownloads?.length ?? 0) > expected,
     index,
     { timeout: 30000 }
   );
-  return page.evaluate(async capturedIndex => {
+  return page.evaluate(async ({ capturedIndex, decodeJson }) => {
     const captured = window.__capturedDownloads[capturedIndex];
     const blob = window.__capturedBlobs?.get(captured.href);
     if (!blob) throw new Error(`No captured blob for ${captured.name}`);
@@ -349,23 +514,32 @@ async function readCapturedBlob(page, index) {
     const signature = Array.from(new Uint8Array(buffer).slice(0, 8))
       .map(byte => byte.toString(16).padStart(2, '0'))
       .join('');
-    return { fileName: captured.name, size: buffer.byteLength, signature };
-  }, index);
+    return {
+      fileName: captured.name,
+      size: buffer.byteLength,
+      signature,
+      json: decodeJson ? JSON.parse(await blob.text()) : undefined,
+    };
+  }, { capturedIndex: index, decodeJson });
 }
 
-async function waitFor(check, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
+async function waitForPreview(server) {
+  const deadline = Date.now() + 45000;
   let lastError;
   while (Date.now() < deadline) {
+    if (server.exitCode !== null || server.signalCode !== null) {
+      throw new Error(`Vite preview exited before ${appUrl} was ready.`);
+    }
     try {
-      const result = await check();
-      if (result) return result;
+      const response = await fetch(appUrl, { signal: AbortSignal.timeout(5000) });
+      if (response.ok) return;
+      lastError = new Error(`Preview returned HTTP ${response.status}`);
     } catch (error) {
       lastError = error;
     }
-    await new Promise(resolve => setTimeout(resolve, 150));
+    await new Promise(resolve => setTimeout(resolve, 250));
   }
-  throw lastError ?? new Error(`Timed out after ${timeoutMs}ms`);
+  throw new Error(`Vite preview was not ready at ${appUrl} within 45 seconds.`, { cause: lastError });
 }
 
 async function waitForExit(child) {

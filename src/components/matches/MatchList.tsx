@@ -14,6 +14,9 @@ import { RoundEditor } from './RoundEditor';
 import { getPlayerDisplayName } from '../../utils/playerProfiles';
 import { EliminationBracketTree } from '../competition/EliminationBracketTree';
 
+const matchPanel = 'workspace-panel workspace-panel-primary min-w-0 rounded-2xl p-3 sm:p-4';
+const headerAction = 'inline-flex min-h-9 items-center gap-1.5 rounded-md border border-slate-700/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400';
+
 interface MatchListProps {
   testMode?: boolean;
 }
@@ -165,9 +168,9 @@ export function MatchList({ testMode = false }: MatchListProps) {
 
   const getRankIcon = (rank: number | undefined) => {
     if (!rank) return null;
-    if (rank === 1) return <Trophy className="w-3 h-3 text-yellow-400" />;
-    if (rank === 2) return <Medal className="w-3 h-3 text-slate-300" />;
-    if (rank === 3) return <Award className="w-3 h-3 text-amber-600" />;
+    if (rank === 1) return <Trophy aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-gold-300" />;
+    if (rank === 2) return <Medal aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-slate-300" />;
+    if (rank === 3) return <Award aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-slate-400" />;
     return null;
   };
 
@@ -187,14 +190,36 @@ export function MatchList({ testMode = false }: MatchListProps) {
     return isEnglish ? 'Completed' : '已完成';
   };
 
-  const getResultColor = (match: Match) => {
-    if (match.isBye) return 'text-amber-400 bg-amber-500/10';
-    if (match.result === 'pending') return 'text-slate-400 bg-slate-500/20';
-    if (match.preDrop) return 'text-rose-400 bg-rose-500/10 border border-rose-500/20';
-    return 'text-emerald-400 bg-emerald-500/20';
+  const renderPlayer = (match: Match, side: 1 | 2) => {
+    const id = side === 1 ? match.player1Id : match.player2Id;
+    const name = getPlayerName(id);
+    const uid = getPlayerUid(id);
+    const record = getPlayerRecord(id);
+    const winner = id !== 'bye' && isWinner(match, side);
+    const loser = !match.isBye && id !== 'bye' && isLoser(match, side);
+    const right = side === 2;
+
+    return (
+      <div className={right ? 'min-w-0 text-right' : 'min-w-0'}>
+        <div className={`flex items-start gap-1 ${right ? 'flex-row-reverse' : ''}`}>
+          {getRankIcon(getPlayerRank(id))}
+          <span title={name} className={`line-clamp-2 min-w-0 break-words text-sm font-semibold leading-tight ${loser || id === 'bye' ? 'text-slate-300' : 'text-slate-50'}`}>
+            {name}
+          </span>
+        </div>
+        {(winner || loser || record) && (
+          <div className={`mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-[11px] leading-tight ${right ? 'justify-end' : ''}`}>
+            {winner && <span className="font-semibold text-emerald-300">{isEnglish ? 'Win' : '胜'}</span>}
+            {loser && <span className="text-slate-300">{isEnglish ? 'Loss' : '负'}</span>}
+            {record && <span className="tabular-nums text-slate-400">{record}</span>}
+          </div>
+        )}
+        {uid && <div title={`UID ${uid}`} className="mt-0.5 truncate font-mono text-[11px] leading-tight text-slate-400">UID {uid}</div>}
+      </div>
+    );
   };
 
-  // 赛前弃赛时的弃赛方文本（在卡片中部展示）
+  // 赛前弃赛时的弃赛方文本（在卡片底部展示）
   const getPreDropNote = (match: Match): string | null => {
     if (!match.preDrop) return null;
     if (match.result === 'player1') {
@@ -286,21 +311,19 @@ export function MatchList({ testMode = false }: MatchListProps) {
 
   if (currentGroup.currentRound === 0) {
     return (
-      <div className="glass-panel rounded-2xl p-5 h-full flex flex-col">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
-            <Swords className="w-5 h-5 text-gold-400" />
-            {isEnglish ? 'Match list' : '对阵表'}
-          </h2>
+      <section className={matchPanel}>
+        <h2 className="workspace-panel-heading flex items-center gap-2">
+          <Swords aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />
+          {isEnglish ? 'Match list' : '对阵表'}
+        </h2>
+        <div className="px-2 py-10 text-center sm:py-12">
+          <Swords aria-hidden="true" className="workspace-panel-icon mx-auto mb-3 size-8" />
+          <p className="text-sm font-medium text-slate-200">{isEnglish ? 'Tournament has not started yet' : '比赛尚未开始'}</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-400">
+            {isEnglish ? 'Use “Start match” in tournament controls to generate pairings.' : '在赛事管理中点击“开始比赛”生成对阵。'}
+          </p>
         </div>
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center text-slate-500">
-            <Swords className="w-16 h-16 mx-auto mb-4 opacity-20" />
-            <p className="text-sm">{isEnglish ? 'Tournament has not started yet' : '比赛尚未开始'}</p>
-            <p className="text-xs mt-1">{isEnglish ? 'Click “Start match” on the right to generate pairings.' : '点击右侧"开始比赛"生成对阵'}</p>
-          </div>
-        </div>
-      </div>
+      </section>
     );
   }
 
@@ -313,46 +336,39 @@ export function MatchList({ testMode = false }: MatchListProps) {
     : roundGameType.toUpperCase();
 
   return (
-    <div className="glass-panel rounded-2xl p-4 h-full flex flex-col">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
-          <Swords className={`w-4 h-4 ${isPlayoffView ? 'text-amber-400' : 'text-gold-400'}`} />
-          {isPlayoffView ? (isEnglish ? 'Playoff match list' : '加赛对阵表') : (isEnglish ? `Round ${viewRound} match list` : `第 ${viewRound} 轮对阵表`)}
-        </h2>
-        <div className="flex items-center gap-2">
-          {isSingleElimination && currentGroup.eliminationBracket && (
-            <button
-              onClick={() => setBracketView(value => !value)}
-              className={`rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
-                bracketView
-                  ? 'border border-gold-500/30 bg-gold-500/15 text-gold-400'
-                  : 'border border-slate-700/50 bg-slate-800/50 text-slate-400 hover:bg-slate-700/50'
-              }`}
-            >
-              {bracketView
-                ? (isEnglish ? 'Match list' : '对阵列表')
-                : (isEnglish ? 'Bracket' : '签表总览')}
-            </button>
+    <section className={matchPanel}>
+      <header className="mb-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <h2 className="workspace-panel-heading flex min-w-0 items-center gap-2">
+              <Swords aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />
+              <span>{isPlayoffView ? (isEnglish ? 'Playoff match list' : '加赛对阵表') : (isEnglish ? `Round ${viewRound} match list` : `第 ${viewRound} 轮对阵表`)}</span>
+            </h2>
+            <span className="rounded-md bg-slate-950/35 px-2 py-1 text-xs font-medium leading-tight text-slate-300">{gameTypeLabel}</span>
+          </div>
+          {isSingleElimination && (currentGroup.eliminationBracket || (canEditRound && !editMode)) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {currentGroup.eliminationBracket && (
+                <button type="button" onClick={() => setBracketView(value => !value)} className={headerAction}>
+                  {bracketView ? (isEnglish ? 'Match list' : '对阵列表') : (isEnglish ? 'Bracket' : '签表总览')}
+                </button>
+              )}
+              {canEditRound && !editMode && (
+                <button type="button" onClick={() => setEditMode(true)} className={headerAction}>
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                  {isEnglish ? 'Edit pairings' : '编辑对阵'}
+                </button>
+              )}
+            </div>
           )}
-          {canEditRound && !editMode && (
-            <button
-              onClick={() => setEditMode(true)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold-500/15 text-gold-400 hover:bg-gold-500/25 transition-colors text-xs border border-gold-500/25"
-              title={isEnglish ? "Edit this round's pairings" : '编辑本轮对阵'}
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              {isEnglish ? 'Edit pairings' : '编辑对阵'}
-            </button>
-          )}
-          <span className="text-xs text-slate-500 font-mono">{gameTypeLabel}</span>
-          {!editMode && <RoundTabs />}
         </div>
-      </div>
+        {!editMode && <RoundTabs />}
+      </header>
 
       {testMode && currentGroup.currentRound > 0 && !editMode && (
         <div className="mb-3 space-y-1.5">
           {isRandomGenerating && (
-            <div className="text-[11px] text-amber-300 font-medium flex items-center justify-between px-1 mb-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1 px-1 text-[11px] font-medium text-slate-300">
               <span>{isEnglish ? 'Generating results...' : '随机生成中...'} {randomGenerateProgress.current}/{randomGenerateProgress.total}</span>
               <span>{randomGenerateProgress.total > 0 ? Math.round((randomGenerateProgress.current / randomGenerateProgress.total) * 100) : 0}%</span>
             </div>
@@ -360,7 +376,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
           {isRandomGenerating && (
             <div className="w-full h-1 rounded-full bg-slate-700/60 overflow-hidden mb-2">
               <div
-                className="h-full bg-gradient-to-r from-amber-400 to-fuchsia-500 transition-all"
+                className="h-1 bg-slate-400 transition-[width]"
                 style={{
                   width: `${randomGenerateProgress.total > 0 ? Math.min(100, (randomGenerateProgress.current / randomGenerateProgress.total) * 100) : 0}%`,
                 }}
@@ -392,7 +408,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
                 }
               }
             }}
-            className="w-full py-1.5 rounded-md bg-gradient-to-r from-violet-500/20 to-violet-600/20 text-violet-300 hover:from-violet-500/30 hover:to-violet-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-xs font-medium flex items-center justify-center gap-1.5 border border-violet-500/30"
+            className={`${headerAction} w-full justify-center disabled:cursor-not-allowed disabled:opacity-50`}
           >
             <Dice3 className={`w-3 h-3 ${isRandomGenerating ? 'animate-spin' : ''}`} />
             {isEnglish ? 'Randomize current round results' : '随机生成当前轮结果'}
@@ -410,7 +426,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
                   onConfirm: () => randomGenerateCurrentRoundAllGroups(),
                 });
               }}
-              className="w-full py-1.5 rounded-md bg-gradient-to-r from-indigo-500/20 to-indigo-600/20 text-indigo-300 hover:from-indigo-500/30 hover:to-indigo-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-xs font-medium flex items-center justify-center gap-1.5 border border-indigo-500/30"
+              className={`${headerAction} w-full justify-center disabled:cursor-not-allowed disabled:opacity-50`}
             >
               <Dice3 className={`w-3 h-3 ${isRandomGenerating ? 'animate-spin' : ''}`} />
               {isEnglish ? 'Randomize all groups current round' : '随机生成所有小组当前轮结果'}
@@ -438,7 +454,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
                     onConfirm: () => randomGenerateAllGroups(),
                   });
                 }}
-                className="w-full py-1.5 rounded-md bg-gradient-to-r from-fuchsia-500/20 to-fuchsia-600/20 text-fuchsia-300 hover:from-fuchsia-500/30 hover:to-fuchsia-600/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-xs font-medium flex items-center justify-center gap-1.5 border border-fuchsia-500/30"
+                className={`${headerAction} w-full justify-center disabled:cursor-not-allowed disabled:opacity-50`}
               >
                 <Dice3 className={`w-3 h-3 ${isRandomGenerating ? 'animate-spin' : ''}`} />
                 {btnText}
@@ -449,7 +465,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
       )}
 
       {bracketView && isSingleElimination && currentGroup.eliminationBracket ? (
-        <div className="min-h-0 flex-1 overflow-auto pr-1">
+        <div className="min-w-0">
           <EliminationBracketTree
             group={currentGroup}
             isEnglish={isEnglish}
@@ -469,11 +485,11 @@ export function MatchList({ testMode = false }: MatchListProps) {
       ) : null}
 
       {!editMode && !bracketView && (
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1">
+        <div>
           {matches.length === 0 ? (
-            <div className="text-center py-12 text-slate-500">
-              <Swords className="w-12 h-12 mx-auto mb-3 opacity-30" />
-              <p className="text-sm">{isEnglish ? 'No match information yet' : '暂无对阵信息'}</p>
+            <div className="py-10 text-center text-slate-400">
+              <Swords aria-hidden="true" className="workspace-panel-icon mx-auto mb-3 size-8" />
+              <p className="text-sm">{isEnglish ? 'No match information yet' : '暂无数据'}</p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -482,6 +498,11 @@ export function MatchList({ testMode = false }: MatchListProps) {
                 const canEditMatch = canEdit(match);
                 const isDragged = draggedId === match.id;
                 const isDragOver = dragOverId === match.id && draggedId !== null && draggedId !== match.id;
+                const hasDoubleLoss = isDraw(match) && !match.isBye;
+                const leftScore = match.player1Id !== 'bye' ? match.player1Games ?? (hasDoubleLoss ? 0 : undefined) : undefined;
+                const rightScore = match.player2Id !== 'bye' ? match.player2Games ?? (hasDoubleLoss ? 0 : undefined) : undefined;
+                const hasScore = match.result !== 'pending' && (leftScore !== undefined || rightScore !== undefined);
+                const preDropNote = getPreDropNote(match);
 
                 return (
                   <div
@@ -516,28 +537,18 @@ export function MatchList({ testMode = false }: MatchListProps) {
                       setDragOverId(null);
                     }}
                     className={`
-                      bg-slate-800/40 rounded-lg overflow-hidden transition-all
-                      border border-slate-700/40 relative group
-                      ${isExpanded ? 'border-gold-500/30' : ''}
-                      ${!editMode ? 'cursor-grab active:cursor-grabbing' : ''}
-                      ${isDragged ? 'opacity-40 ring-2 ring-gold-500/40' : ''}
-                      ${isDragOver ? 'border-t-2 border-t-gold-500' : ''}
+                      group rounded-xl border bg-slate-950/35 transition-colors
+                      ${isExpanded ? 'border-slate-600/90' : 'border-slate-700/60'}
+                      ${canEditMatch ? 'hover:bg-slate-900/80' : ''}
+                      ${isDragged ? 'opacity-40' : ''}
+                      ${isDragOver ? 'ring-2 ring-slate-400/70' : ''}
                     `}
                   >
-                    {/* 拖拽手柄（hover 时显示） */}
-                    {!editMode && (
-                      <div
-                        className="absolute top-1.5 left-1.5 z-10 p-0.5 rounded bg-slate-900/60 text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-                        title={isEnglish ? 'Drag to reorder' : '拖拽调整顺序'}
-                      >
-                        <GripVertical className="w-3 h-3" />
-                      </div>
-                    )}
                     <div
                       role={canEditMatch ? 'button' : undefined}
                       tabIndex={canEditMatch ? 0 : undefined}
                       aria-expanded={canEditMatch ? isExpanded : undefined}
-                      className="p-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold-400/60"
+                      className={`rounded-xl px-2.5 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 sm:px-3 ${canEditMatch ? 'cursor-pointer' : ''}`}
                       onClick={() => canEditMatch && handleToggleExpand(match.id)}
                       onKeyDown={(event) => {
                         if (!canEditMatch) return;
@@ -547,148 +558,88 @@ export function MatchList({ testMode = false }: MatchListProps) {
                         }
                       }}
                     >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] text-slate-500 font-mono">
+                      <div className="mb-1.5 flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] font-medium leading-tight">
+                          <span className="inline-flex shrink-0 items-center gap-1 font-mono tabular-nums text-slate-400">
+                            <span title={isEnglish ? 'Drag to reorder' : '拖拽调整顺序'} className="hidden cursor-grab active:cursor-grabbing sm:inline-flex">
+                              <GripVertical aria-hidden="true" className="size-3" />
+                            </span>
                             #{String(index + 1).padStart(2, '0')}
                           </span>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${getResultColor(match)}`}>
-                            {getResultText(match)}
-                          </span>
+                          <span className={match.preDrop ? 'text-rose-300' : 'text-slate-300'}>{getResultText(match)}</span>
                         </div>
                         {canEditMatch && (
-                          <span aria-hidden="true" className="text-slate-500">
-                            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium leading-tight text-slate-300 group-hover:text-white">
+                            {match.result === 'pending' ? (isEnglish ? 'Enter score' : '录分') : (isEnglish ? 'Edit result' : '改分')}
+                            {isExpanded ? <ChevronUp aria-hidden="true" className="size-3.5" /> : <ChevronDown aria-hidden="true" className="size-3.5" />}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-stretch gap-3">
-                        <div className={`
-                          flex-1 rounded-md p-2.5 transition-all font-bold text-center
-                          ${isWinner(match, 1) ? 'bg-yellow-500 text-white' : ''}
-                          ${isLoser(match, 1) ? 'bg-slate-700 text-slate-300' : ''}
-                          ${isDraw(match) ? 'bg-orange-500/30 text-orange-300 border border-orange-500/50' : ''}
-                          ${match.result === 'pending' && !match.isBye && canEditMatch ? 'bg-slate-700/40 text-white cursor-pointer' : ''}
-                          ${match.result === 'pending' && !match.isBye && !canEditMatch ? 'bg-slate-700/20 text-slate-400' : ''}
-                          ${match.isBye && match.player1Id !== 'bye' ? 'bg-amber-500 text-white' : ''}
-                          ${match.player1Id === 'bye' ? 'bg-slate-800/30 text-slate-500' : ''}
-                        `}>
-                          <div className="flex items-center justify-center gap-1 mb-0.5">
-                            {getRankIcon(getPlayerRank(match.player1Id))}
-                            <span className="truncate text-sm">{getPlayerName(match.player1Id)}</span>
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3">
+                        {renderPlayer(match, 1)}
+                        {hasScore ? (
+                          <div className="flex min-w-10 items-center justify-center gap-1 whitespace-nowrap text-xl font-semibold leading-none tabular-nums">
+                            <span className={isLoser(match, 1) ? 'text-slate-300' : 'text-slate-50'}>{leftScore ?? '—'}</span>
+                            <span className="text-sm font-normal text-slate-400">:</span>
+                            <span className={isLoser(match, 2) ? 'text-slate-300' : 'text-slate-50'}>{rightScore ?? '—'}</span>
                           </div>
-                          {getPlayerUid(match.player1Id) && (
-                            <div className="truncate text-[9px] font-mono opacity-65">
-                              UID {getPlayerUid(match.player1Id)}
-                            </div>
-                          )}
-                          {match.player1Id !== 'bye' && (
-                            <div className="text-[10px] opacity-70">
-                              {getPlayerRecord(match.player1Id)}
-                            </div>
-                          )}
-                          {match.result !== 'pending' && match.player1Id !== 'bye' && match.player1Games !== undefined && (
-                            <div className="text-base font-bold mt-0.5">
-                              {match.result === 'draw' ? (match.player1Games ?? 0) : match.player1Games}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex flex-col items-center justify-center gap-1.5">
-                          <div className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center border border-slate-600/50">
-                            <span className="font-display text-[10px] font-bold text-slate-400">VS</span>
-                          </div>
-                          {match.preDrop && getPreDropNote(match) && (
-                            <div className="w-32 -mx-2 text-[9px] text-rose-400 text-center leading-tight bg-rose-500/10 border border-rose-500/20 rounded-md px-1.5 py-0.5">
-                              {getPreDropNote(match)}
-                            </div>
-                          )}
-                          {match.result === 'draw' && !match.isBye && (
-                            <div className="w-32 -mx-2 text-center text-[9px] leading-tight text-orange-300">
-                              {formatRecordedDoubleLoss(match)}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className={`
-                          flex-1 rounded-md p-2.5 transition-all font-bold text-center
-                          ${isWinner(match, 2) ? 'bg-yellow-500 text-white' : ''}
-                          ${isLoser(match, 2) ? 'bg-slate-700 text-slate-300' : ''}
-                          ${isDraw(match) ? 'bg-orange-500/30 text-orange-300 border border-orange-500/50' : ''}
-                          ${match.result === 'pending' && !match.isBye && canEditMatch ? 'bg-slate-700/40 text-white cursor-pointer' : ''}
-                          ${match.result === 'pending' && !match.isBye && !canEditMatch ? 'bg-slate-700/20 text-slate-400' : ''}
-                          ${match.player2Id === 'bye' ? 'bg-amber-500 text-white' : ''}
-                        `}>
-                          <div className="flex items-center justify-center gap-1 mb-0.5">
-                            {getRankIcon(getPlayerRank(match.player2Id))}
-                            <span className="truncate text-sm">{getPlayerName(match.player2Id)}</span>
-                          </div>
-                          {getPlayerUid(match.player2Id) && (
-                            <div className="truncate text-[9px] font-mono opacity-65">
-                              UID {getPlayerUid(match.player2Id)}
-                            </div>
-                          )}
-                          {match.player2Id !== 'bye' && (
-                            <div className="text-[10px] opacity-70">
-                              {getPlayerRecord(match.player2Id)}
-                            </div>
-                          )}
-                          {match.result !== 'pending' && match.player2Id !== 'bye' && match.player2Games !== undefined && (
-                            <div className="text-base font-bold mt-0.5">
-                              {match.player2Games}
-                            </div>
-                          )}
-                        </div>
+                        ) : (
+                          <div className="min-w-10 text-center text-[11px] font-semibold tracking-wide text-slate-400">VS</div>
+                        )}
+                        {renderPlayer(match, 2)}
                       </div>
+                      {(preDropNote || hasDoubleLoss) && (
+                        <div className={`mt-1.5 break-words text-center text-[11px] leading-snug ${preDropNote ? 'text-rose-300' : 'text-slate-300'}`}>
+                          {preDropNote || formatRecordedDoubleLoss(match, isEnglish)}
+                        </div>
+                      )}
                     </div>
 
                     {isExpanded && canEditMatch && (
-                      <div className="px-3 pb-3">
-                        <div className="p-2.5 bg-slate-900/40 rounded-lg space-y-2.5">
-                          {(match.evidenceVerificationStatus || match.publicResultStatus || match.resultSource) && (
-                            <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px]">
-                              {match.resultSource && (
-                                <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-sky-300">
-                                  {match.resultSource === 'import' ? '导入结果' : match.resultSource === 'referee_override' ? '裁判改判' : '手工录入'}
-                                </span>
-                              )}
-                              {match.evidenceVerificationStatus && (
-                                <span className={`rounded border px-1.5 py-0.5 ${
-                                  match.evidenceVerificationStatus === 'verified'
-                                    ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-                                    : 'border-amber-500/25 bg-amber-500/10 text-amber-300'
-                                }`}>
-                                  {isEnglish ? 'Evidence' : '截图'}：{getEvidenceStatusLabel(match.evidenceVerificationStatus)}
-                                </span>
-                              )}
-                              {match.evidenceRefs?.[0] && (
-                                <span className="max-w-full truncate rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-mono text-slate-400">
-                                  {match.evidenceRefs[0]}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          <div>
-                            <div className="text-[10px] text-slate-400 mb-2 text-center">{match.isPlayoff
-                              ? (isEnglish
-                                ? `Playoff stage ${match.playoffStage ?? 1} · ${match.playoffRole === 'placement' ? '3rd/4th place' : match.playoffRole === 'final' ? 'final' : 'opening bracket match'}`
-                                : `加赛第${match.playoffStage ?? 1}阶段 · ${match.playoffRole === 'placement' ? '第3/4名赛' : match.playoffRole === 'final' ? '决胜场' : '首场抽签对阵'}`)
-                              : (isEnglish ? 'Select match result' : '选择比赛结果')}</div>
-                            <ResultButtons
-                              gameType={roundGameType}
-                              playoff={!!match.isPlayoff}
-                              noDraw={hasFixedBracket}
-                              isEnglish={isEnglish}
-                              onResult={(result, p1g, p2g, preDrop) => handleSetResult(match.id, result, p1g, p2g, preDrop)}
-                            />
+                      <div className="space-y-2 border-t border-slate-700/60 px-2.5 py-2.5 sm:px-3">
+                        {(match.evidenceVerificationStatus || match.publicResultStatus || match.resultSource) && (
+                          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+                            {match.resultSource && (
+                              <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-sky-300">
+                                {match.resultSource === 'import' ? (isEnglish ? 'Imported result' : '导入结果') : match.resultSource === 'referee_override' ? (isEnglish ? 'Referee override' : '裁判改判') : (isEnglish ? 'Manual entry' : '手工录入')}
+                              </span>
+                            )}
+                            {match.evidenceVerificationStatus && (
+                              <span className={`rounded border px-1.5 py-0.5 ${
+                                match.evidenceVerificationStatus === 'verified'
+                                  ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                                  : 'border-slate-700 bg-slate-800/60 text-slate-300'
+                              }`}>
+                                {isEnglish ? 'Evidence' : '截图'}：{getEvidenceStatusLabel(match.evidenceVerificationStatus)}
+                              </span>
+                            )}
+                            {match.evidenceRefs?.[0] && (
+                              <span className="max-w-full truncate rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-mono text-slate-400">
+                                {match.evidenceRefs[0]}
+                              </span>
+                            )}
                           </div>
-                          {match.preDrop && (
-                            <div className="text-[10px] text-rose-300 text-center bg-rose-500/10 border border-rose-500/20 rounded-md py-1.5">
-                              {isEnglish ? 'This match is marked as a pre-drop; it does not count toward opponent win rate. Choose any normal score above to clear this flag.' : '当前标记为赛前弃赛（该场不计入对手胜率）。选择上方任意"正常比分"按钮即可取消标记。'}
-                            </div>
-                          )}
+                        )}
+                        <div>
+                          <div className="mb-2 text-center text-xs text-slate-300">{match.isPlayoff
+                            ? (isEnglish
+                              ? `Playoff stage ${match.playoffStage ?? 1} · ${match.playoffRole === 'placement' ? '3rd/4th place' : match.playoffRole === 'final' ? 'final' : 'opening bracket match'}`
+                              : `加赛第${match.playoffStage ?? 1}阶段 · ${match.playoffRole === 'placement' ? '第3/4名赛' : match.playoffRole === 'final' ? '决胜场' : '首场抽签对阵'}`)
+                            : (isEnglish ? 'Select match result' : '选择比赛结果')}</div>
+                          <ResultButtons
+                            gameType={roundGameType}
+                            playoff={!!match.isPlayoff}
+                            noDraw={hasFixedBracket}
+                            isEnglish={isEnglish}
+                            onResult={(result, p1g, p2g, preDrop) => handleSetResult(match.id, result, p1g, p2g, preDrop)}
+                          />
                         </div>
+                        {match.preDrop && (
+                          <div className="rounded-md bg-rose-500/10 px-2 py-1.5 text-center text-xs text-rose-300">
+                            {isEnglish ? 'This match is marked as a pre-drop; it does not count toward opponent win rate. Choose any normal score above to clear this flag.' : '当前标记为赛前弃赛（该场不计入对手胜率）。选择上方任意"正常比分"按钮即可取消标记。'}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -696,7 +647,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
               })}
             </div>
           )}
-      </div>
+        </div>
       )}
 
       <ConfirmDialog
@@ -740,7 +691,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
             <div className="mt-4 flex justify-end gap-2">
               <button
                 onClick={() => setOverrideRequest(null)}
-                className="rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
+                className="rounded-lg bg-slate-700 px-3 py-1.5 text-xs text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
               >
                 {isEnglish ? 'Cancel' : '取消'}
               </button>
@@ -776,6 +727,6 @@ export function MatchList({ testMode = false }: MatchListProps) {
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

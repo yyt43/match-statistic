@@ -23,7 +23,7 @@ export function FinalStandingsImageView() {
 
       {standings.length === 0 ? (
         <div className="py-16 text-center text-sm text-slate-500">
-          {isEnglish ? 'No playoff results yet.' : '暂无淘汰赛结果。'}
+          {isEnglish ? 'No playoff results yet.' : '暂无数据。'}
         </div>
       ) : (
         <div className="space-y-2">

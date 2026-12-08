@@ -1,9 +1,10 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { Navigate } from 'react-router-dom';
 import { Header } from '../components/common/Header';
 import { PlayerRanking } from '../components/players/PlayerRanking';
 import { MatchList } from '../components/matches/MatchList';
-import { ControlPanel } from '../components/competition/ControlPanel';
+import { ControlPanel, type SetupSection } from '../components/competition/ControlPanel';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { StorageBanner } from '../components/common/StorageBanner';
 import { WriterLockBanner } from '../components/common/WriterLockBanner';
@@ -12,11 +13,11 @@ import { OnboardingModal } from '../components/common/OnboardingModal';
 import { getOrderedStages, getStageGroups } from '../utils/multiStage';
 import { StageGroupSwitcher } from '../components/competition/StageGroupSwitcher';
 import { CommandPalette } from '../components/common/CommandPalette';
-import { useTournamentStore, useCurrentGroup } from '../store/useTournamentStore';
+import { hasOpenedCompetition, useTournamentStore, useCurrentGroup } from '../store/useTournamentStore';
 import { useStorageSync } from '../hooks/useStorageSync';
 import { generatePairings, getRoundGameType } from '../utils/swissPairing';
 import { getEliminationBracketView } from '../utils/elimination';
-import { Camera, Trophy, FileSpreadsheet, HelpCircle, FlaskConical, AlertTriangle, Scale, UserX, Users, Undo2, Redo2, Swords, Languages, RefreshCw } from 'lucide-react';
+import { Camera, Trophy, FileSpreadsheet, HelpCircle, AlertTriangle, Scale, UserX, Users, Undo2, Redo2, Swords, Languages, RefreshCw, Download, Settings, Database, type LucideIcon } from 'lucide-react';
 import { useLanguagePreference } from '../i18n/context';
 import { formatText } from '../i18n/data';
 import {
@@ -25,6 +26,8 @@ import {
   isEditableShortcutTarget,
   resolveHomeShortcut,
 } from '../hooks/shortcutGuards';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { exportCompetitionToFile } from '../utils/export/fileStorage';
 
 const ImageExportModal = lazy(() => import('../components/export/ImageExportModal').then(module => ({ default: module.ImageExportModal })));
 const ExcelExportModal = lazy(() => import('../components/export/ExcelExportModal').then(module => ({ default: module.ExcelExportModal })));
@@ -80,17 +83,35 @@ export default function Home() {
   );
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   // 是否已有赛事数据：加载示例赛事会覆盖主备存档并清空撤销历史，需要先二次确认。
-  const [hasSavedEvent, setHasSavedEvent] = useState(false);
+  const hasCompetition = useTournamentStore(hasOpenedCompetition);
+  const [workspaceLoadFailed, setWorkspaceLoadFailed] = useState(false);
+  const actionError = useTournamentStore(state => state.actionError);
+  const clearActionError = useTournamentStore(state => state.clearActionError);
+
+  // 生成赛程和随机赛果必须经过现有的确认入口，不绑定全局快捷键。
+  useKeyboardShortcuts(hasCompetition ? {
+    save: () => useTournamentStore.getState().saveCurrentCompetition(),
+    openExcelExport: () => {
+      setExcelType('ranking');
+      setIsExcelOpen(true);
+    },
+    exportJson: () => {
+      exportCompetitionToFile(useTournamentStore.getState().competition);
+    },
+  } : undefined);
 
   useEffect(() => {
+    if (hasCompetition) return;
     let active = true;
     void loadSavedCompetition().then(loaded => {
-      if (active) setHasSavedEvent(Boolean(loaded));
+      if (active && !loaded) setWorkspaceLoadFailed(true);
+    }).catch(() => {
+      if (active) setWorkspaceLoadFailed(true);
     });
     return () => {
       active = false;
     };
-  }, [loadSavedCompetition]);
+  }, [hasCompetition, loadSavedCompetition]);
 
   useEffect(() => {
     const handleCommandShortcut = (event: KeyboardEvent) => {
@@ -166,10 +187,8 @@ export default function Home() {
     setShowOnboarding(false);
   };
 
-  // 存档里已有赛事，或内存中已有名单/对局，都视为“现有赛事”，演示数据不能静默覆盖。
-  const hasExistingEvent =
-    hasSavedEvent ||
-    competition.groups.some(group => group.players.length > 0 || group.matches.length > 0);
+  // 工作区中的赛事已有存档或已由入口页创建，演示数据替换前需要确认。
+  const hasExistingEvent = hasCompetition;
 
   const loadDemo = () => {
     initCompetition(t.demoEventName, 1, 8, 3, 'bo1', 'swiss');
@@ -211,116 +230,97 @@ export default function Home() {
     return () => document.removeEventListener('keydown', handler);
   }, [redo, undo]);
 
+  const onShowConfirm = (type: 'single' | 'all') => {
+    setConfirmType(type);
+    setShowConfirm(true);
+  };
+
+  const previewAction = (
+    <button type="button" className={workspaceAction} onClick={() => setShowPlayerPreview(true)}>
+      <Users aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+      {t.previewPlayers}
+    </button>
+  );
+  const exportActions = (
+    <>
+      {previewAction}
+      <button
+        type="button"
+        className={workspaceAction}
+        disabled={currentGroup.currentRound === 0}
+        onClick={() => { setExportType('ranking'); setExportAllGroups(false); setIsExportOpen(true); }}
+      >
+        <Camera aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+        {t.exportImage}
+      </button>
+      <button
+        type="button"
+        className={workspaceAction}
+        disabled={currentGroup.currentRound === 0}
+        onClick={() => { setExcelType('ranking'); setIsExcelOpen(true); }}
+      >
+        <FileSpreadsheet aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+        {t.exportExcel}
+      </button>
+    </>
+  );
+
+  if (!hasCompetition) {
+    return workspaceLoadFailed ? <Navigate to="/" replace /> : <div className="min-h-screen" />;
+  }
+
   return (
-    <div className="min-h-screen flex flex-col relative pb-16 md:pb-0">
+    <div className="workspace-shell relative flex min-w-0 flex-col">
       {/* Storage status banner */}
       <StorageBanner />
       <WriterLockBanner />
       <AppUpdatePrompt />
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 fixed app-notice-bottom left-3 right-3 z-40 mx-auto max-w-xl rounded-xl border border-rose-500/30 bg-rose-950 shadow-lg px-4 py-3 text-xs text-rose-200"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+          <span className="flex-1 leading-relaxed">
+            {actionError[language]}
+          </span>
+          <button
+            type="button"
+            onClick={clearActionError}
+            className="shrink-0 min-h-11 rounded px-2 text-rose-200 hover:bg-rose-500/20"
+          >
+            {t.close}
+          </button>
+        </div>
+      )}
 
-      <button
-        onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
-        className="fixed top-4 right-28 z-50 flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-200 hover:text-gold-400 transition-all border border-slate-700/40 hover:border-gold-500/30 backdrop-blur-sm text-xs font-medium"
-        title={language === 'en' ? 'Switch to Chinese' : 'Switch to English'}
-      >
-        <Languages className="w-3.5 h-3.5" />
-        <span>{t.swapLanguage}</span>
-      </button>
+      <Header
+        lastSavedAt={lastSavedAt}
+        testMode={testMode}
+        onShowHelp={() => setShowHelp(true)}
+        onToggleTestMode={() => setTestMode(value => !value)}
+      />
 
-      {/* Help button */}
-      <button
-        onClick={() => setShowHelp(true)}
-        className="fixed top-4 right-16 z-50 p-2 rounded-full bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-gold-400 transition-all border border-slate-700/40 hover:border-gold-500/30 backdrop-blur-sm"
-        title={t.help}
-      >
-        <HelpCircle className="w-4 h-4" />
-      </button>
-
-      {/* Test mode button */}
-      <button
-        onClick={() => setTestMode(!testMode)}
-        className={`fixed top-4 right-4 z-50 p-2 rounded-full transition-all border backdrop-blur-sm ${
-          testMode
-            ? 'bg-violet-500/15 hover:bg-violet-500/25 text-violet-400 border-violet-500/25'
-            : 'bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-violet-400 border-slate-700/40 hover:border-violet-500/25'
-        }`}
-        title={testMode ? t.testModeOn : t.testModeOff}
-      >
-        <FlaskConical className="w-4 h-4" />
-      </button>
-
-      <Header lastSavedAt={lastSavedAt} />
-
-      <main className="flex-1 px-3 py-4 sm:px-4 md:px-6">
-        <div className="max-w-7xl mx-auto">
-          {/* 赛段与小组切换器固定在左上角，开赛前后位置一致 */}
-          <div className="mb-3 flex justify-start">
-            <div className="w-full max-w-3xl">
-              <StageGroupSwitcher />
-            </div>
+      <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-3 py-4 sm:px-6">
+        <div className="mb-4 flex min-w-0 items-center justify-between gap-3">
+          <div className="w-full min-w-0 max-w-3xl">
+            <StageGroupSwitcher />
           </div>
-          <div className="mb-4 flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-            <button
-              onClick={() => setShowPlayerPreview(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800/50 text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors text-sm border border-slate-700/50 hover:border-slate-600"
-              title={t.previewAllPlayers}
-            >
-              <Users className="w-4 h-4" />
-              <span>{t.previewPlayers}</span>
-            </button>
-            <button
-              onClick={() => { setExportType('ranking'); setExportAllGroups(false); setIsExportOpen(true); }}
-              disabled={currentGroup.currentRound === 0}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800/50 text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed border border-slate-700/50 hover:border-slate-600"
-            >
-              <Camera className="w-4 h-4" />
-              <span>{t.exportImage}</span>
-            </button>
-            <button
-              onClick={() => { setExcelType('ranking'); setIsExcelOpen(true); }}
-              disabled={currentGroup.currentRound === 0}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800/50 text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed border border-slate-700/50 hover:border-slate-600"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>{t.exportExcel}</span>
-            </button>
-          </div>
-
-          {isCurrentStageSetup ? (
-            <div className="mx-auto max-w-7xl">
-              <div className="h-auto xl:h-[calc(100vh-250px)] xl:min-h-[720px] xl:overflow-hidden">
-                <ControlPanel
-                  setupLayout
-                  onShowConfirm={() => { setConfirmType('single'); setShowConfirm(true); }}
-                  onShowConfirmAll={() => { setConfirmType('all'); setShowConfirm(true); }}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-              <div className="xl:col-span-3 order-2 xl:order-1">
-                <div className="h-[700px] xl:h-[calc(100vh-260px)] xl:min-h-[700px] overflow-hidden">
-                  <PlayerRanking />
-                </div>
-              </div>
-
-              <div className="xl:col-span-6 order-1 xl:order-2">
-                <div className="h-[700px] xl:h-[calc(100vh-260px)] xl:min-h-[700px] overflow-hidden">
-                  <MatchList testMode={testMode} />
-                </div>
-              </div>
-
-              <div className="xl:col-span-3 order-3">
-                <div className="h-[700px] xl:h-[calc(100vh-260px)] xl:min-h-[700px] overflow-hidden">
-                  <ControlPanel
-                    onShowConfirm={() => { setConfirmType('single'); setShowConfirm(true); }}
-                    onShowConfirmAll={() => { setConfirmType('all'); setShowConfirm(true); }}
-                  />
-                </div>
-              </div>
+          {!isCurrentStageSetup && (
+            <div className="hidden shrink-0 items-center justify-end gap-2 xl:flex">
+              {exportActions}
             </div>
           )}
         </div>
+
+        <WorkspacePanels
+          key={isCurrentStageSetup ? 'setup' : 'running'}
+          isSetup={isCurrentStageSetup}
+          testMode={testMode}
+          previewAction={previewAction}
+          exportActions={exportActions}
+          onShowConfirm={onShowConfirm}
+        />
       </main>
 
       <footer className="py-4 text-center text-xs text-slate-600 space-y-0.5">
@@ -361,50 +361,6 @@ export default function Home() {
         actions={commandActions}
       />
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-slate-700/60 bg-slate-900/95 px-2 py-2 backdrop-blur-md md:hidden">
-        <button
-          onClick={() => setShowHelp(true)}
-          className="flex flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-gold-400"
-          title={t.help}
-        >
-          <HelpCircle className="h-4 w-4" />
-          {t.help}
-        </button>
-        <button
-          onClick={() => setShowPlayerPreview(true)}
-          className="flex flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-gold-400"
-          title={t.previewPlayers}
-        >
-          <Users className="h-4 w-4" />
-          {t.previewPlayers}
-        </button>
-        <button
-          onClick={() => {
-            setExportType('ranking');
-            setExportAllGroups(false);
-            setIsExportOpen(true);
-          }}
-          disabled={currentGroup.currentRound === 0}
-          className="flex flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-gold-400 disabled:opacity-40"
-          title={t.exportImage}
-        >
-          <Camera className="h-4 w-4" />
-          {t.exportImage}
-        </button>
-        <button
-          onClick={() => {
-            setExcelType('ranking');
-            setIsExcelOpen(true);
-          }}
-          disabled={currentGroup.currentRound === 0}
-          className="flex flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-gold-400 disabled:opacity-40"
-          title={t.exportExcel}
-        >
-          <FileSpreadsheet className="h-4 w-4" />
-          {t.exportExcel}
-        </button>
-      </nav>
-
       <ConfirmDialog
         isOpen={showConfirm}
         onClose={() => setShowConfirm(false)}
@@ -437,7 +393,7 @@ export default function Home() {
 
       {/* 撤回成功提示 toast */}
       {historyToast && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-orange-500/20 border border-orange-500/40 text-orange-300 text-sm flex items-center gap-2 backdrop-blur-sm shadow-lg pointer-events-none" role="status" aria-live="polite">
+        <div className="fixed app-notice-bottom left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-orange-500/20 border border-orange-500/40 text-orange-300 text-sm flex items-center gap-2 backdrop-blur-sm shadow-lg pointer-events-none" role="status" aria-live="polite">
           {historyToast.type === 'redo' ? <Redo2 className="w-4 h-4" /> : <Undo2 className="w-4 h-4" />}
           {formatText(
             historyToast.type === 'redo' ? t.historyRedoToast : t.historyUndoToast,
@@ -447,14 +403,14 @@ export default function Home() {
       )}
 
       {syncedFromOtherTab && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-sm flex items-center gap-2 backdrop-blur-sm shadow-lg pointer-events-none" role="status" aria-live="polite">
+        <div className="fixed app-notice-bottom left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-sm flex items-center gap-2 backdrop-blur-sm shadow-lg pointer-events-none" role="status" aria-live="polite">
           <RefreshCw className="w-4 h-4" />
           {t.syncedFromOtherTab}
         </div>
       )}
 
       {conflict && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[min(92vw,560px)] rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-100 text-sm backdrop-blur-sm shadow-lg p-4" role="alert" aria-live="assertive">
+        <div className="fixed app-notice-bottom left-1/2 -translate-x-1/2 z-50 w-[min(92vw,560px)] rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-100 text-sm backdrop-blur-sm shadow-lg p-4" role="alert" aria-live="assertive">
           <div className="flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
             <div className="flex-1">
@@ -478,6 +434,134 @@ export default function Home() {
         </div>
       )}
     </div>
+  );
+}
+
+const workspaceAction = 'inline-flex min-h-11 min-w-0 items-center gap-2 whitespace-nowrap rounded-lg bg-slate-800/80 px-3 text-sm font-medium text-slate-100 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-50';
+
+type RunningSection = 'matches' | 'ranking' | 'settings' | 'exports';
+type WorkspaceSection = SetupSection | RunningSection;
+
+type WorkspaceDestination = {
+  id: WorkspaceSection;
+  zh: string;
+  en: string;
+  icon: LucideIcon;
+};
+
+const setupDestinations = [
+  { id: 'format', zh: '赛制', en: 'Format', icon: Settings },
+  { id: 'players', zh: '选手', en: 'Players', icon: Users },
+  { id: 'data', zh: '准备', en: 'Prepare', icon: Database },
+] as const satisfies readonly WorkspaceDestination[];
+
+const runningDestinations = [
+  { id: 'matches', zh: '对阵', en: 'Matches', icon: Swords },
+  { id: 'ranking', zh: '排名', en: 'Ranking', icon: Trophy },
+  { id: 'settings', zh: '管理', en: 'Manage', icon: Scale },
+  { id: 'exports', zh: '导出', en: 'Export', icon: Download },
+] as const satisfies readonly WorkspaceDestination[];
+
+function WorkspacePanels({ isSetup, testMode, previewAction, exportActions, onShowConfirm }: {
+  isSetup: boolean;
+  testMode: boolean;
+  previewAction: ReactNode;
+  exportActions: ReactNode;
+  onShowConfirm: (type: 'single' | 'all') => void;
+}) {
+  const { language } = useLanguagePreference();
+  const isEnglish = language === 'en';
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>(isSetup ? 'format' : 'matches');
+  const destinations = isSetup ? setupDestinations : runningDestinations;
+  const setupSection = setupDestinations.find(({ id }) => id === activeSection)?.id;
+
+  // 切换赛前 / 运行期会重新挂载分区，回到新布局的顶部。
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+
+  const controls = {
+    onShowConfirm: () => onShowConfirm('single'),
+    onShowConfirmAll: () => onShowConfirm('all'),
+  };
+  const panelVisibility = (section: RunningSection) => activeSection === section ? 'block' : 'hidden';
+
+  return (
+    <>
+      <nav
+        className="workspace-navigation fixed inset-x-0 bottom-0 z-40 border-t border-slate-700/80 bg-slate-950 xl:hidden"
+        aria-label={isEnglish ? 'Workspace sections' : '工作区导航'}
+      >
+        <div className={'mx-auto grid max-w-xl gap-1 ' + (isSetup ? 'grid-cols-3' : 'grid-cols-4')}>
+          {destinations.map(({ id, icon: Icon, ...label }) => {
+            const isActive = activeSection === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-controls={'workspace-' + id}
+                aria-current={isActive ? 'true' : undefined}
+                onClick={() => { setActiveSection(id); window.scrollTo(0, 0); }}
+                className={[
+                  'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400',
+                  isActive ? 'bg-slate-800 font-semibold text-slate-50' : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100',
+                ].join(' ')}
+              >
+                <Icon aria-hidden="true" className="size-[18px] shrink-0" />
+                {label[language]}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {isSetup ? (
+        <ControlPanel {...controls} setupLayout setupSection={setupSection} setupPreview={previewAction} />
+      ) : (
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+          <section
+            id="workspace-matches"
+            aria-label={isEnglish ? 'Matches' : '对阵'}
+            className={'min-w-0 xl:col-start-2 xl:row-start-1 xl:block ' + panelVisibility('matches')}
+          >
+            <MatchList testMode={testMode} />
+          </section>
+          <section
+            id="workspace-ranking"
+            aria-label={isEnglish ? 'Ranking' : '排行榜'}
+            className={'min-w-0 xl:col-start-1 xl:row-start-1 xl:block ' + panelVisibility('ranking')}
+          >
+            <PlayerRanking />
+          </section>
+          <section
+            id="workspace-settings"
+            aria-label={isEnglish ? 'Tournament management' : '赛事管理'}
+            className={'min-w-0 xl:col-start-3 xl:row-start-1 xl:block ' + panelVisibility('settings')}
+          >
+            <ControlPanel {...controls} />
+          </section>
+          <section
+            id="workspace-exports"
+            aria-labelledby="workspace-exports-heading"
+            className={'workspace-panel min-w-0 rounded-xl p-4 xl:hidden ' + panelVisibility('exports')}
+          >
+            <h2 id="workspace-exports-heading" className="workspace-panel-heading mb-4 flex items-center gap-2">
+              <Download aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />
+              {isEnglish ? 'Share this event' : '分享本场赛事'}
+            </h2>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {exportActions}
+              <button
+                type="button"
+                className={workspaceAction}
+                onClick={() => exportCompetitionToFile(useTournamentStore.getState().competition)}
+              >
+                <Download aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
+                {isEnglish ? 'Export JSON' : '导出 JSON'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </>
   );
 }
 

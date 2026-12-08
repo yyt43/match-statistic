@@ -206,7 +206,7 @@ export function ExcelExportModal({ isOpen, onClose, initialType = 'ranking' }: E
 
       if (isBracket) {
         if (!previewGroup.eliminationBracket) {
-          alert(language === 'en' ? 'This group has no fixed bracket.' : '该小组暂无固定签表。');
+          alert(language === 'en' ? 'This group has no fixed bracket.' : '该小组暂无数据。');
           return;
         }
         setExportPhase('saving');
@@ -571,7 +571,7 @@ export function ExcelExportModal({ isOpen, onClose, initialType = 'ranking' }: E
                 {(isRanking || isSummary) && !canExportRanking
                   ? t.roundNotFinished
                   : isBracket && !previewGroup.eliminationBracket
-                    ? (language === 'en' ? 'No fixed bracket' : '暂无固定签表')
+                    ? (language === 'en' ? 'No fixed bracket' : '暂无数据')
                     : t.downloadExcel}
               </>
             )}

@@ -173,7 +173,7 @@ export function PlayerPreviewModal({ isOpen, onClose }: PlayerPreviewModalProps)
               </div>
               <div className="p-2">
                 {group.players.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-slate-600">{isEnglish ? 'No players yet' : '暂无选手'}</div>
+                  <div className="py-6 text-center text-xs text-slate-600">{isEnglish ? 'No players yet' : '暂无数据'}</div>
                 ) : (
                   <VirtualizedList
                     items={group.players}

@@ -5,7 +5,7 @@ import {
   Github,
   HelpCircle,
   Keyboard,
-  MessageCircle,
+  Mail,
   Shield,
   Trophy,
   X,
@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useRef } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { KeyboardShortcutsHelp } from '../keyboard/KeyboardShortcutsHelp';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useLanguagePreference } from '../../i18n/context';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -29,6 +31,7 @@ export function HelpPage({ isOpen, onClose }: HelpPageProps) {
   const { language, t } = useLanguagePreference();
   const copy = helpContent[language];
   const isEnglish = language === 'en';
+  const { pathname } = useLocation();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(isOpen, dialogRef);
 
@@ -71,34 +74,10 @@ export function HelpPage({ isOpen, onClose }: HelpPageProps) {
             <Keyboard className="w-5 h-5 text-gold-400" />
             {copy.shortcuts}
           </h2>
-          <div className="grid grid-cols-1 gap-4">
-            {copy.shortcutGroups.map(group => (
-              <div
-                key={group.title}
-                className="overflow-hidden rounded-xl border border-slate-700/50 bg-slate-800/50"
-              >
-                <div className="border-b border-slate-700/50 px-5 py-3 text-sm font-semibold text-white">
-                  {group.title}
-                </div>
-                <div className="divide-y divide-slate-700/40">
-                  {group.items.map(item => (
-                    <div
-                      key={`${group.title}-${item.keys}`}
-                      className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center"
-                    >
-                      <kbd className="inline-flex min-w-[150px] self-start rounded-md border border-slate-600/70 bg-slate-900/80 px-2.5 py-1.5 font-mono text-xs text-gold-300 shadow-sm">
-                        {item.keys}
-                      </kbd>
-                      <span className="text-sm text-slate-300">{item.description}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-amber-200/80">
-            {copy.shortcutNote}
-          </p>
+          <KeyboardShortcutsHelp copy={copy} />
+          <Link className="mt-4 inline-flex min-h-11 items-center text-sm text-gold-300 underline" to="/shortcuts" state={{ returnPath: pathname }} onClick={onClose}>
+            {isEnglish ? 'Open the keyboard shortcuts page' : '打开快捷键页面'}
+          </Link>
         </section>
 
         <section className="mb-10">
@@ -230,14 +209,16 @@ export function HelpPage({ isOpen, onClose }: HelpPageProps) {
               </div>
               <ExternalLink className="w-4 h-4 text-slate-500 group-hover:text-gold-400 transition-colors shrink-0" />
             </a>
-            <div className="flex items-center gap-4 bg-slate-800/50 border border-slate-700/50 rounded-xl p-5 cursor-default">
-              <div className="text-slate-300"><MessageCircle className="w-8 h-8" /></div>
+            <a
+              href="mailto:2845850691@qq.com"
+              className="flex items-center gap-4 bg-slate-800/50 border border-slate-700/50 rounded-xl p-5 hover:border-gold-500/30 hover:bg-slate-800/80 transition-colors group"
+            >
+              <div className="text-slate-300 group-hover:text-gold-400 transition-colors"><Mail className="w-8 h-8" /></div>
               <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold text-white mb-0.5">{copy.qq}</div>
-                <div className="text-xs text-slate-400 truncate">2845850691</div>
+                <div className="text-sm font-semibold text-white mb-0.5">{copy.email}</div>
+                <div className="text-xs text-slate-400 truncate">2845850691@qq.com</div>
               </div>
-              <span className="text-[10px] text-slate-500 shrink-0">{copy.qqHint}</span>
-            </div>
+            </a>
           </div>
           <p className="text-xs text-slate-500 mt-3 leading-relaxed">{copy.contact}</p>
         </section>

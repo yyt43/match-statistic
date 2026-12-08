@@ -354,7 +354,7 @@ async function persistStorageMeta(meta: StorageMeta): Promise<void> {
   }
 }
 
-export function saveCompetition(competition: TournamentCompetition): void {
+export function saveCompetition(competition: TournamentCompetition, onPersisted?: () => void): void {
   if (!canWriteCompetition()) {
     notifyStorageStatus('error', { key: 'storageReadOnlyWriteBlocked' });
     return;
@@ -403,6 +403,7 @@ export function saveCompetition(competition: TournamentCompetition): void {
         competitionId: competition.id,
         version: STORAGE_VERSION,
       });
+      onPersisted?.();
       broadcastCompetitionSaved(envelope.savedAt, competition.id);
     });
 }

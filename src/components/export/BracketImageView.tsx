@@ -99,7 +99,7 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
   if (!bracket || view.rounds.length === 0) {
     return (
       <div style={{ padding: '48px 32px', textAlign: 'center', color: COLORS.muted, fontSize: 14 }}>
-        {isEnglish ? 'This group has no fixed bracket.' : '该小组暂无固定签表。'}
+        {isEnglish ? 'This group has no fixed bracket.' : '该小组暂无数据。'}
       </div>
     );
   }
