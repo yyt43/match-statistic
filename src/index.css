@@ -40,11 +40,19 @@ body {
   --workspace-nav-height: calc(4rem + 1px);
 }
 
-.workspace-shell {
+.workspace-shell,
+.setup-shell {
   min-height: calc(100vh - env(safe-area-inset-top, 0px));
   min-height: calc(100dvh - env(safe-area-inset-top, 0px));
-  padding-bottom: calc(var(--workspace-nav-height) + env(safe-area-inset-bottom, 0px));
   background: #0b1320;
+}
+
+.workspace-shell {
+  padding-bottom: calc(var(--workspace-nav-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.setup-shell {
+  color-scheme: dark;
 }
 
 .workspace-navigation {

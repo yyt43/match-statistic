@@ -2,12 +2,11 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   ChevronDown,
   ChevronRight,
-  CircleHelp,
-  Languages,
+  ClipboardCheck,
+  GitFork,
   Layers,
   Plus,
   Swords,
@@ -48,6 +47,7 @@ import {
 import { validateStageDrafts } from '../utils/stageDraftValidation';
 import { getSingleEliminationRounds } from '../utils/swissPairing';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { SetupPageHeader } from '../components/common/SetupPageHeader';
 import { StorageBanner } from '../components/common/StorageBanner';
 import { WriterLockBanner } from '../components/common/WriterLockBanner';
 import { EventFlowDiagram } from '../components/competition/EventFlowDiagram';
@@ -55,6 +55,15 @@ import { EventFlowDiagram } from '../components/competition/EventFlowDiagram';
 const HelpPage = lazy(() => import('../components/help/HelpPage').then(module => ({ default: module.HelpPage })));
 
 const GAME_TYPES: GameType[] = ['bo1', 'bo3', 'bo5', 'bo7'];
+
+const fieldClass = 'min-h-10 min-w-0 max-w-full rounded-md border border-slate-700/60 bg-[#0b1320] px-2 text-base text-slate-100 outline-none focus-visible:border-slate-400 focus-visible:ring-1 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm';
+const buttonClass = 'inline-flex min-h-10 max-w-full items-center justify-center gap-2 rounded-md py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-35';
+const neutralButton = buttonClass + ' text-slate-300 hover:bg-slate-700/40 hover:text-white';
+const secondaryButton = neutralButton + ' px-3';
+const choiceButton = neutralButton + ' border border-slate-700/60 aria-pressed:border-gold-500/40 aria-pressed:bg-gold-500/20 aria-pressed:text-gold-300';
+const addButton = secondaryButton + ' border border-dashed border-slate-600/70';
+const removeButton = buttonClass + ' px-3 text-rose-300 hover:bg-rose-500/10';
+const stageIconButton = 'inline-flex size-10 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-700/40 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-30';
 
 function fitRoundGameTypes(
   values: GameType[] | undefined,
@@ -193,7 +202,7 @@ function NumberField({
   allowEmpty = false,
   ariaLabel,
   placeholder,
-  className = 'w-14 rounded border border-slate-700/50 bg-slate-800/60 px-1.5 py-1 text-center text-slate-200 outline-none focus:border-gold-500/40 focus-visible:ring-1 focus-visible:ring-gold-400/50',
+  className = fieldClass + ' w-14 text-center tabular-nums',
 }: NumberFieldProps) {
   const [draft, setDraft] = useState(value === undefined ? '' : String(value));
   const [focused, setFocused] = useState(false);
@@ -265,7 +274,7 @@ function linkTargetSource(
 
 export default function MultiStageSetup() {
   const navigate = useNavigate();
-  const { language, setLanguage, t } = useLanguagePreference();
+  const { language } = useLanguagePreference();
   const isEnglish = language === 'en';
   const initMultiStageCompetition = useTournamentStore(state => state.initMultiStageCompetition);
   const isReadOnly = useTournamentStore(state => state.isReadOnly);
@@ -459,33 +468,37 @@ export default function MultiStageSetup() {
     );
 
     return (
-      <div className="space-y-1.5 rounded-md bg-slate-900/30 px-2 py-1.5">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-          <span>{isEnglish ? 'Arrangement' : '落位'}</span>
-          <select
-            value={seating.mode}
-            onChange={event => changeSeatingMode(target.id, event.target.value as SeatingMode)}
-            aria-label={isEnglish ? 'Arrangement' : '落位方式'}
-            className="rounded border border-slate-700/50 bg-slate-800/60 px-1.5 py-1 text-slate-200 outline-none focus:border-gold-500/40"
-          >
-            <option value="ordered">{isEnglish ? 'In order' : '顺序填入'}</option>
-            <option value="snake">{isEnglish ? 'Seeded spread' : '种子分散'}</option>
-            <option value="fixedSlots">{isEnglish ? 'Pin slots' : '手动指定签位'}</option>
-          </select>
-          <span className="ml-2">{isEnglish ? 'Same group' : '同组'}</span>
-          <select
-            value={sameGroupMode}
-            disabled={seating.mode === 'fixedSlots'}
-            onChange={event => changeSameGroupMode(target.id, event.target.value as SameGroupMode)}
-            aria-label={isEnglish ? 'Same group handling' : '同组处理'}
-            className="rounded border border-slate-700/50 bg-slate-800/60 px-1.5 py-1 text-slate-200 outline-none focus:border-gold-500/40 disabled:opacity-40"
-          >
-            <option value="none">{isEnglish ? 'No special rule' : '不特殊处理'}</option>
-            <option value="avoid">{isEnglish ? 'Avoid round 1' : '首轮回避同组'}</option>
-            <option value="rankPairs">{isEnglish ? 'Pair by rank' : '组内按名次配对'}</option>
-          </select>
+      <div className="space-y-3">
+        <div className="grid gap-3 text-sm text-slate-400 sm:grid-cols-2">
+          <label className="flex min-w-0 flex-col gap-1">
+            <span>{isEnglish ? 'Arrangement' : '落位'}</span>
+            <select
+              value={seating.mode}
+              onChange={event => changeSeatingMode(target.id, event.target.value as SeatingMode)}
+              aria-label={isEnglish ? 'Arrangement' : '落位方式'}
+              className={fieldClass}
+            >
+              <option value="ordered">{isEnglish ? 'In order' : '顺序填入'}</option>
+              <option value="snake">{isEnglish ? 'Seeded spread' : '种子分散'}</option>
+              <option value="fixedSlots">{isEnglish ? 'Pin slots' : '手动指定签位'}</option>
+            </select>
+          </label>
+          <label className="flex min-w-0 flex-col gap-1">
+            <span>{isEnglish ? 'Same group' : '同组'}</span>
+            <select
+              value={sameGroupMode}
+              disabled={seating.mode === 'fixedSlots'}
+              onChange={event => changeSameGroupMode(target.id, event.target.value as SameGroupMode)}
+              aria-label={isEnglish ? 'Same group handling' : '同组处理'}
+              className={fieldClass}
+            >
+              <option value="none">{isEnglish ? 'No special rule' : '不特殊处理'}</option>
+              <option value="avoid">{isEnglish ? 'Avoid round 1' : '首轮回避同组'}</option>
+              <option value="rankPairs">{isEnglish ? 'Pair by rank' : '组内按名次配对'}</option>
+            </select>
+          </label>
         </div>
-        <p className="text-[10px] leading-relaxed text-slate-500">
+        <p className="text-xs leading-relaxed text-slate-400">
           {seating.mode === 'snake'
             ? (isEnglish
               ? 'Seeded spread: standard bracket distribution, so strong players meet as late as possible (8 players: 1, 8, 5, 4, 3, 6, 7, 2).'
@@ -508,7 +521,7 @@ export default function MultiStageSetup() {
         {sameGroupMode === 'rankPairs' && seating.mode !== 'fixedSlots' && (
           <div className="space-y-1">
             {seatingPairs.map((pair, pairIndex) => (
-              <div key={`pair-${pairIndex}`} className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+              <div key={`pair-${pairIndex}`} className="flex flex-wrap items-center gap-1.5 text-sm text-slate-400">
                 <span>{isEnglish ? 'rank' : '名次'}</span>
                 <NumberField
                   value={pair[0]}
@@ -529,7 +542,7 @@ export default function MultiStageSetup() {
                   type="button"
                   onClick={() => removeBreakoutPair(target.id, pairIndex)}
                   aria-label={isEnglish ? `Remove pairing ${pairIndex + 1}` : `删除第${pairIndex + 1}组配对`}
-                  className="rounded border border-rose-500/25 bg-rose-500/10 px-1.5 py-0.5 text-rose-300 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60"
+                  className={removeButton}
                 >
                   {isEnglish ? 'Remove' : '删除'}
                 </button>
@@ -539,23 +552,23 @@ export default function MultiStageSetup() {
               type="button"
               onClick={() => addBreakoutPair(target.id)}
               disabled={seatingPairs.length >= 4}
-              className="rounded border border-dashed border-slate-600/60 px-2 py-0.5 text-[10px] text-slate-400 transition-colors hover:border-gold-500/40 hover:text-gold-400 disabled:cursor-not-allowed disabled:opacity-30"
+              className={addButton}
             >
               {isEnglish ? 'Add pairing' : '添加配对'}
             </button>
-            <label className="flex flex-wrap items-center gap-1.5 border-t border-slate-700/40 pt-1.5 text-[11px] text-slate-400">
+            <label className="flex flex-wrap items-center gap-1.5 border-t border-slate-700/40 pt-1.5 text-sm text-slate-400">
               <span>{isEnglish ? 'Unpaired player' : '配不成对的选手'}</span>
               <select
                 value={getFillPolicy(seating)}
                 onChange={event => changeFillPolicy(target.id, event.target.value === 'advance' ? 'advance' : 'bye')}
                 aria-label={isEnglish ? 'Where unpaired players go' : '配不成对选手的去向'}
-                className="rounded border border-slate-700/50 bg-slate-800/60 px-1.5 py-0.5 text-slate-200 outline-none focus:border-gold-500/40"
+                className={fieldClass}
               >
                 <option value="bye">{isEnglish ? 'Take a bye here' : '本赛段轮空占位'}</option>
                 <option value="advance">{isEnglish ? 'Advance straight' : '直接晋级下一赛段'}</option>
               </select>
             </label>
-            <p className="text-[10px] leading-relaxed text-slate-500">
+            <p className="text-xs leading-relaxed text-slate-400">
               {isEnglish
                 ? 'With "advance straight" an odd player out is placed in the downstream stage at its source rank and takes no bye slot here, so the next bracket only waits for matches that are really played.'
                 : '选「直接晋级下一赛段」时，落单选手按其来源名次直接进入下游赛段，不再在本赛段占轮空位，下一阶段只会等真正要打的场次出结果。'}
@@ -566,7 +579,7 @@ export default function MultiStageSetup() {
         {seating.mode === 'fixedSlots' && (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10px] text-slate-500">
+              <span className="text-xs text-slate-400">
                 {isEnglish ? 'Pinned slots' : '固定签位'}
               </span>
               <button
@@ -575,13 +588,13 @@ export default function MultiStageSetup() {
                   ...rules,
                   { sourceGroupName: upstreamGroupNames[0] ?? '', rank: 1, targetSlot: rules.length },
                 ])}
-                className="rounded border border-dashed border-slate-600/60 px-2 py-0.5 text-[10px] text-slate-400 transition-colors hover:border-gold-500/40 hover:text-gold-400"
+                className={addButton}
               >
                 {isEnglish ? 'Add slot' : '添加对位'}
               </button>
             </div>
             {seatingSlots.map((rule, seedIndex) => (
-              <div key={`seed-${seedIndex}`} className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+              <div key={`seed-${seedIndex}`} className="flex flex-wrap items-center gap-1.5 text-sm text-slate-400">
                 {upstreamGroupNames.length > 0 ? (
                   <select
                     value={rule.sourceGroupName}
@@ -589,7 +602,7 @@ export default function MultiStageSetup() {
                       index === seedIndex ? { ...item, sourceGroupName: event.target.value } : item
                     ))}
                     aria-label={isEnglish ? `Pinned slot ${seedIndex + 1} source group` : `固定签位第${seedIndex + 1}位的来源小组`}
-                    className="rounded border border-slate-700/50 bg-slate-800/60 px-1.5 py-0.5 text-slate-200 outline-none focus:border-gold-500/40"
+                    className={fieldClass}
                   >
                     {upstreamGroupNames.map(name => (
                       <option key={name} value={name}>{name}</option>
@@ -607,7 +620,7 @@ export default function MultiStageSetup() {
                     ))}
                     placeholder={isEnglish ? 'Group name' : '小组名'}
                     aria-label={isEnglish ? `Pinned slot ${seedIndex + 1} source group` : `固定签位第${seedIndex + 1}位的来源小组`}
-                    className="w-20 rounded border border-slate-700/50 bg-slate-800/60 px-1.5 py-0.5 text-slate-200 outline-none focus:border-gold-500/40"
+                    className={fieldClass + ' w-28'}
                   />
                 )}
                 <span>{isEnglish ? 'rank' : '第'}</span>
@@ -620,7 +633,7 @@ export default function MultiStageSetup() {
                   ))}
                   ariaLabel={isEnglish ? `Pinned slot ${seedIndex + 1} source rank` : `固定签位第${seedIndex + 1}位的来源名次`}
                 />
-                <span className="text-slate-500">→</span>
+                <span className="text-slate-400">→</span>
                 <span>{isEnglish ? 'slot' : '签位'}</span>
                 <NumberField
                   value={rule.slot + 1}
@@ -635,7 +648,7 @@ export default function MultiStageSetup() {
                   type="button"
                   onClick={() => updateSeedRules(target.id, rules => rules.filter((_, index) => index !== seedIndex))}
                   aria-label={isEnglish ? `Remove pinned slot ${seedIndex + 1}` : `删除第${seedIndex + 1}个固定签位`}
-                  className="rounded border border-rose-500/25 bg-rose-500/10 px-1.5 py-0.5 text-rose-300 hover:bg-rose-500/20"
+                  className={removeButton}
                 >
                   {isEnglish ? 'Remove' : '删除'}
                 </button>
@@ -664,7 +677,7 @@ export default function MultiStageSetup() {
         ? (isEnglish ? 'pair by rank' : '组内按名次配对')
         : null;
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-md bg-slate-900/30 px-2 py-1 text-[10px] text-slate-500">
+      <div className="flex flex-wrap items-center gap-x-2 text-sm text-slate-400">
         <span>
           {isEnglish ? 'Arrangement: ' : '落位：'}
           {modeLabel}
@@ -676,9 +689,9 @@ export default function MultiStageSetup() {
             const card = document.getElementById(`stage-card-${target.id}`);
             card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }}
-          className="text-gold-400 underline-offset-2 hover:underline"
+          className={secondaryButton + ' min-w-0 text-left underline underline-offset-2 [overflow-wrap:anywhere]'}
         >
-          {isEnglish ? `Set in "${target.name || 'untitled'}"` : `在「${target.name || '未命名赛段'}」设置`}
+          <span>{isEnglish ? `Set in "${target.name || 'untitled'}"` : `在「${target.name || '未命名赛段'}」设置`}</span>
         </button>
       </div>
     );
@@ -908,64 +921,24 @@ export default function MultiStageSetup() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col relative">
+    <div className="setup-shell flex flex-col">
       <StorageBanner />
       <WriterLockBanner />
+      <SetupPageHeader
+        title={isEnglish ? 'Multi-stage rules' : '多阶段赛制设置'}
+        description={isEnglish
+          ? 'Set up stages, advancement, and seating before importing players.'
+          : '设置赛段、晋级与落位，再进入赛事设置导入选手。'}
+        icon={Layers}
+        onShowHelp={() => setShowHelp(true)}
+        onBack={() => navigate('/')}
+        backLabel={isEnglish ? 'Back to type selection' : '返回类型选择'}
+      />
 
-      <div className="fixed top-4 right-4 z-50 flex items-center gap-2">
-        <button
-          onClick={() => setShowHelp(true)}
-          className="flex items-center gap-1.5 rounded-full border border-slate-700/40 bg-slate-800/60 px-2.5 py-2 text-xs font-medium text-slate-200 backdrop-blur-sm transition-all hover:border-gold-500/30 hover:bg-slate-700 hover:text-gold-400"
-          title={isEnglish ? 'Open help' : '打开帮助'}
-          aria-label={isEnglish ? 'Open help' : '打开帮助'}
-        >
-          <CircleHelp className="w-3.5 h-3.5" />
-          <span>{isEnglish ? 'Help' : '帮助'}</span>
-        </button>
-        <button
-          onClick={() => setLanguage(isEnglish ? 'zh' : 'en')}
-          className="flex items-center gap-1.5 rounded-full border border-slate-700/40 bg-slate-800/60 px-2.5 py-2 text-xs font-medium text-slate-200 backdrop-blur-sm transition-all hover:border-gold-500/30 hover:bg-slate-700 hover:text-gold-400"
-          title={isEnglish ? 'Switch to Chinese' : 'Switch to English'}
-        >
-          <Languages className="w-3.5 h-3.5" />
-          <span>{t.swapLanguage}</span>
-        </button>
-      </div>
-
-      <header className="relative overflow-hidden border-b border-slate-700/40">
-        <div className="absolute inset-0 bg-gradient-to-b from-indigo-900/40 to-transparent" />
-        <div className="relative px-4 py-4 sm:px-6 sm:py-5">
-          <div className="mx-auto flex max-w-5xl items-center gap-3">
-            <button
-              onClick={() => navigate('/')}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700/50 bg-slate-800/50 text-slate-300 transition-colors hover:bg-slate-700/50 hover:text-white"
-              title={isEnglish ? 'Back to type selection' : '返回类型选择'}
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-gold-400 to-gold-600">
-              <Layers className="h-5 w-5 text-indigo-900" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-lg font-semibold text-slate-100">
-                  {isEnglish ? 'Multi-stage rules' : '多阶段赛制设置'}
-                </h1>
-              </div>
-              <p className="text-xs text-slate-400">
-                {isEnglish
-                  ? 'Define stages and formats, then continue in the standard setup.'
-                  : '先设置赛段与赛制，确认后进入原版赛事设置界面。'}
-              </p>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 px-3 py-4 sm:px-4 md:px-6">
-        <div className="mx-auto max-w-5xl space-y-4">
-          <section className="space-y-2 rounded-lg border border-slate-700/50 bg-slate-800/50 p-4">
-            <label className="text-xs text-slate-500" htmlFor="multi-stage-name">
+      <main className="mx-auto grid w-full max-w-7xl flex-1 content-start items-start gap-5 px-3 py-4 sm:px-6 sm:py-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.46fr)]">
+        <div className="min-w-0 space-y-4">
+          <section className="workspace-panel min-w-0 space-y-3 rounded-xl p-4 sm:p-5">
+            <label className="block text-sm font-medium text-slate-100" htmlFor="multi-stage-name">
               {isEnglish ? 'Event name' : '赛事名称'}
             </label>
             <input
@@ -973,13 +946,10 @@ export default function MultiStageSetup() {
               type="text"
               value={nameInput}
               onChange={event => setNameInput(event.target.value)}
-              className="w-full rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-2 text-sm text-white outline-none focus:border-gold-500/40 focus-visible:ring-1 focus-visible:ring-gold-400/50"
+              className={fieldClass + ' w-full'}
             />
-          </section>
-
-          <section className="space-y-2 rounded-lg border border-slate-700/50 bg-slate-800/50 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-slate-500">{isEnglish ? 'Start from' : '起点'}</span>
+            <h2 className="pt-1 text-sm font-medium text-slate-100">{isEnglish ? 'Start from' : '起点'}</h2>
+            <div className="flex flex-wrap gap-2">
               {([
                 { id: 'blank' as const, label: isEnglish ? 'Blank setup' : '空白搭建' },
                 { id: 'poetry_cup_s3' as const, label: isEnglish ? 'Poetry Cup S3 preset' : '诗意杯 S3 预设' },
@@ -990,53 +960,51 @@ export default function MultiStageSetup() {
                   type="button"
                   onClick={() => applyPreset(option.id)}
                   aria-pressed={preset === option.id}
-                  className={`rounded-md border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 ${
-                    preset === option.id
-                      ? 'border-gold-500/40 bg-gold-500/20 text-gold-400'
-                      : 'border-slate-700/50 bg-slate-800/60 text-slate-300 hover:bg-slate-700/50'
-                  }`}
+                  className={choiceButton + ' px-3'}
                 >
                   {option.label}
                 </button>
               ))}
             </div>
-            <p className="text-xs leading-relaxed text-slate-500">
+            <p className="text-xs leading-relaxed text-slate-400">
               {isEnglish
                 ? 'The preset fills the stages, advancement, and seating below. Every field stays editable.'
                 : '预设会填充赛段、晋级与落位设置；套用后每一项仍然可以修改。'}
             </p>
           </section>
 
+          <h2 className="workspace-panel-heading">{isEnglish ? 'Stages' : '赛段'}</h2>
           {stages.length > 1 && (
-            <div className="sticky top-2 z-10 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-700/60 bg-slate-900/95 px-2 py-1.5 backdrop-blur">
-              <span className="px-1 text-[10px] text-slate-500">{isEnglish ? 'Stages' : '赛段导航'}</span>
-              {stages.map((stage, index) => (
-                <button
-                  key={stage.id}
-                  type="button"
-                  onClick={() => scrollToStage(stage.id)}
-                  className="rounded border border-slate-700/50 bg-slate-800/60 px-2 py-0.5 text-[11px] text-slate-300 transition-colors hover:border-gold-500/40 hover:text-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
-                >
-                  {index + 1}. {stage.name || (isEnglish ? 'Untitled' : '未命名')}
-                </button>
-              ))}
-              <div className="ml-auto flex items-center gap-1.5">
+            <nav aria-label={isEnglish ? 'Stage navigation' : '赛段导航'} className="workspace-panel flex flex-wrap items-center gap-2 rounded-xl p-2">
+              <div className="flex min-w-0 flex-1 basis-48 flex-wrap gap-1">
+                {stages.map((stage, index) => (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    onClick={() => scrollToStage(stage.id)}
+                    className={secondaryButton + ' min-w-0 justify-start text-left [overflow-wrap:anywhere]'}
+                  >
+                    <span>{index + 1}. {stage.name || (isEnglish ? 'Untitled' : '未命名')}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="ml-auto flex flex-wrap items-center gap-1">
                 <button
                   type="button"
                   onClick={expandAllStages}
-                  className="rounded border border-slate-700/50 bg-slate-800/60 px-2 py-0.5 text-[11px] text-slate-300 transition-colors hover:border-gold-500/40 hover:text-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
+                  className={secondaryButton}
                 >
                   {isEnglish ? 'Expand all' : '全部展开'}
                 </button>
                 <button
                   type="button"
                   onClick={collapseAllStages}
-                  className="rounded border border-slate-700/50 bg-slate-800/60 px-2 py-0.5 text-[11px] text-slate-300 transition-colors hover:border-gold-500/40 hover:text-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
+                  className={secondaryButton}
                 >
                   {isEnglish ? 'Collapse all' : '全部收起'}
                 </button>
               </div>
-            </div>
+            </nav>
           )}
 
           {stages.map((stage, index) => {
@@ -1091,79 +1059,83 @@ export default function MultiStageSetup() {
             <section
               key={stage.id}
               id={`stage-card-${stage.id}`}
-              className="scroll-mt-20 space-y-3 rounded-lg border border-slate-700/50 bg-slate-800/50 p-3"
+              className="workspace-panel min-w-0 scroll-mt-4 space-y-4 rounded-xl p-3 sm:p-5"
             >
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => toggleStageExpanded(stage.id)}
-                  disabled={stages.length === 1}
-                  aria-expanded={isExpanded}
-                  aria-label={isEnglish
-                    ? (isExpanded ? `Collapse stage ${index + 1}` : `Expand stage ${index + 1}`)
-                    : (isExpanded ? `收起第${index + 1}赛段` : `展开第${index + 1}赛段`)}
-                  title={isEnglish
-                    ? (isExpanded ? 'Collapse' : 'Expand')
-                    : (isExpanded ? '收起' : '展开')}
-                  className="shrink-0 rounded-md border border-slate-700/50 bg-slate-800/50 p-1 text-slate-300 transition-colors hover:bg-slate-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                </button>
-                <span className="shrink-0 rounded bg-slate-700/60 px-1.5 py-0.5 text-[10px] text-slate-400">
-                  {isEnglish ? `Stage ${index + 1}` : `第${index + 1}赛段`}
-                </span>
-                <input
-                  type="text"
-                  value={stage.name}
-                  onChange={event => updateStage(stage.id, { name: event.target.value })}
-                  placeholder={isEnglish ? 'Stage name' : '赛段名称'}
-                  aria-label={isEnglish ? `Stage ${index + 1} name` : `第${index + 1}赛段名称`}
-                  className="min-w-0 flex-1 rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-1.5 text-sm text-white outline-none focus:border-gold-500/40 focus-visible:ring-1 focus-visible:ring-gold-400/50"
-                />
-                <button
-                  type="button"
-                  onClick={() => moveStage(index, -1)}
-                  disabled={index === 0}
-                  className="shrink-0 rounded-md border border-slate-700/50 bg-slate-800/50 p-1 text-slate-300 transition-colors hover:bg-slate-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 disabled:cursor-not-allowed disabled:opacity-30"
-                  title={isEnglish ? 'Move up' : '上移'}
-                  aria-label={isEnglish ? 'Move stage up' : '上移赛段'}
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => moveStage(index, 1)}
-                  disabled={index === stages.length - 1}
-                  className="shrink-0 rounded-md border border-slate-700/50 bg-slate-800/50 p-1 text-slate-300 transition-colors hover:bg-slate-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 disabled:cursor-not-allowed disabled:opacity-30"
-                  title={isEnglish ? 'Move down' : '下移'}
-                  aria-label={isEnglish ? 'Move stage down' : '下移赛段'}
-                >
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeStage(stage.id)}
-                  disabled={stages.length <= 1}
-                  className="shrink-0 rounded-md border border-rose-500/25 bg-rose-500/10 p-1 text-rose-300 transition-colors hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60 disabled:cursor-not-allowed disabled:opacity-30"
-                  title={isEnglish ? 'Delete stage' : '删除赛段'}
-                  aria-label={isEnglish ? 'Delete stage' : '删除赛段'}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-w-0 flex-1 basis-44 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleStageExpanded(stage.id)}
+                    disabled={stages.length === 1}
+                    aria-expanded={isExpanded}
+                    aria-label={isEnglish
+                      ? (isExpanded ? `Collapse stage ${index + 1}` : `Expand stage ${index + 1}`)
+                      : (isExpanded ? `收起第${index + 1}赛段` : `展开第${index + 1}赛段`)}
+                    title={isEnglish
+                      ? (isExpanded ? 'Collapse' : 'Expand')
+                      : (isExpanded ? '收起' : '展开')}
+                    className={stageIconButton}
+                  >
+                    {isExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                  </button>
+                  <span className="shrink-0 text-sm font-medium text-slate-200">
+                    {isEnglish ? `Stage ${index + 1}` : `第${index + 1}赛段`}
+                  </span>
+                  <input
+                    type="text"
+                    value={stage.name}
+                    onChange={event => updateStage(stage.id, { name: event.target.value })}
+                    placeholder={isEnglish ? 'Stage name' : '赛段名称'}
+                    aria-label={isEnglish ? `Stage ${index + 1} name` : `第${index + 1}赛段名称`}
+                    className={fieldClass + ' w-full'}
+                  />
+                </div>
+                <div className="ml-auto flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => moveStage(index, -1)}
+                    disabled={index === 0}
+                    className={stageIconButton}
+                    title={isEnglish ? 'Move up' : '上移'}
+                    aria-label={isEnglish ? 'Move stage up' : '上移赛段'}
+                  >
+                    <ArrowUp className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveStage(index, 1)}
+                    disabled={index === stages.length - 1}
+                    className={stageIconButton}
+                    title={isEnglish ? 'Move down' : '下移'}
+                    aria-label={isEnglish ? 'Move stage down' : '下移赛段'}
+                  >
+                    <ArrowDown className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeStage(stage.id)}
+                    disabled={stages.length <= 1}
+                    className={stageIconButton + ' hover:text-rose-300'}
+                    title={isEnglish ? 'Delete stage' : '删除赛段'}
+                    aria-label={isEnglish ? 'Delete stage' : '删除赛段'}
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
               </div>
 
               {!isExpanded && (
-                <p className="truncate text-[11px] leading-relaxed text-slate-500" title={stageSummary}>
+                <p className="text-sm leading-relaxed text-slate-400">
                   {stageSummary}
                 </p>
               )}
 
               {isExpanded && (<>
-              <div className="space-y-3 rounded-lg border border-slate-700/40 bg-slate-900/20 p-3">
-                <span className="text-xs font-medium text-slate-400">
+              <div className="space-y-3 border-t border-slate-700/50 pt-4">
+                <span className="text-sm font-semibold text-slate-100">
                   {isEnglish ? 'Stage settings' : '赛段设置'}
                 </span>
-                <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-700/50 bg-slate-800/40 p-0.5 text-[11px] font-medium">
+                <div className="grid grid-cols-2 gap-2">
                   {([
                     { kind: 'swiss' as PairingType, label: isEnglish ? 'Swiss' : '瑞士轮' },
                     { kind: 'single_elimination' as PairingType, label: isEnglish ? 'Single elimination' : '单败淘汰' },
@@ -1172,25 +1144,22 @@ export default function MultiStageSetup() {
                       key={option.kind}
                       type="button"
                       onClick={() => updateStage(stage.id, { kind: option.kind })}
-                      className={`rounded px-2 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 ${
-                        stage.kind === option.kind
-                          ? 'bg-gold-500/20 text-gold-400'
-                          : 'text-slate-400 hover:bg-slate-700/40'
-                      }`}
+                      aria-pressed={stage.kind === option.kind}
+                      className={choiceButton + ' px-3'}
                     >
                       {option.label}
                     </button>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <label className="flex flex-col gap-1">
-                    <span className="text-[10px] text-slate-500">{isEnglish ? 'Groups' : '小组数'}</span>
+                    <span className="text-xs text-slate-400">{isEnglish ? 'Groups' : '小组数'}</span>
                     <select
                       value={stage.groupCount}
                       onChange={event => updateStage(stage.id, { groupCount: Number(event.target.value) })}
                       aria-label={isEnglish ? 'Number of groups' : '小组数'}
-                      className="h-8 rounded-md border border-slate-700/50 bg-slate-800/60 px-2 text-xs text-slate-200 outline-none focus:border-gold-500/40 focus-visible:ring-1 focus-visible:ring-gold-400/50"
+                      className={fieldClass}
                     >
                       {Array.from({ length: 8 }, (_, i) => i + 1).map(count => (
                         <option key={count} value={count}>{count}</option>
@@ -1199,10 +1168,10 @@ export default function MultiStageSetup() {
                   </label>
 
                   <label className="flex flex-col gap-1">
-                    <span className="text-[10px] text-slate-500">{isEnglish ? 'Players / group' : '每组人数'}</span>
+                    <span className="text-xs text-slate-400">{isEnglish ? 'Players / group' : '每组人数'}</span>
                     {stage.sourceStageIds?.length ? (
                       <span
-                        className="flex h-8 items-center rounded-md bg-slate-800/30 px-2 text-[10px] text-slate-400"
+                        className="flex min-h-10 items-center text-sm text-slate-400"
                         title={(() => {
                           const min = minIncomingPlayers(stage, stages);
                           const max = maxIncomingPlayers(stage, stages);
@@ -1222,14 +1191,14 @@ export default function MultiStageSetup() {
                           if (next !== undefined) updateStage(stage.id, { playerCountPerGroup: next });
                         }}
                         ariaLabel={isEnglish ? 'Players per group' : '每组人数'}
-                        className="h-8 w-full rounded-md border border-slate-700/50 bg-slate-800/60 px-2 text-center text-xs text-slate-200 outline-none focus:border-gold-500/40 focus-visible:ring-1 focus-visible:ring-gold-400/50"
+                        className={fieldClass + ' w-full text-center tabular-nums'}
                       />
                     )}
                   </label>
 
                   <label className="flex flex-col gap-1">
                     <span
-                      className="text-[10px] text-slate-500"
+                      className="text-xs text-slate-400"
                       title={stage.kind === 'single_elimination'
                         ? (isEnglish
                           ? 'Single elimination: set it yourself when you need e.g. a 1-round play-in; leave empty to estimate from the arriving players. The upper bound is the theoretical round count (16 players → at most 4 rounds); larger values are capped.'
@@ -1256,12 +1225,12 @@ export default function MultiStageSetup() {
                           : { rounds: next, roundsManual: true })}
                       ariaLabel={isEnglish ? 'Rounds for this stage' : '赛段轮数'}
                       placeholder={isEnglish ? 'Auto' : '自动'}
-                      className="h-8 w-full rounded-md border border-slate-700/50 bg-slate-800/60 px-2 text-center text-xs text-slate-200 outline-none focus:border-gold-500/40 focus-visible:ring-1 focus-visible:ring-gold-400/50"
+                      className={fieldClass + ' w-full text-center tabular-nums'}
                     />
                   </label>
 
                   <label className="flex flex-col gap-1">
-                    <span className="text-[10px] text-slate-500">{isEnglish ? 'Match length' : '每轮局数'}</span>
+                    <span className="text-xs text-slate-400">{isEnglish ? 'Match length' : '每轮局数'}</span>
                     <select
                       value={commonGameType(stage)}
                       onChange={event => {
@@ -1278,7 +1247,7 @@ export default function MultiStageSetup() {
                         });
                       }}
                       aria-label={isEnglish ? 'Match length per round' : '每轮局数'}
-                      className="h-8 rounded-md border border-slate-700/50 bg-slate-800/60 px-2 text-xs text-slate-200 outline-none focus:border-gold-500/40 focus-visible:ring-1 focus-visible:ring-gold-400/50"
+                      className={fieldClass}
                     >
                       {GAME_TYPES.map(gameType => (
                         <option key={gameType} value={gameType}>{gameType.toUpperCase()}</option>
@@ -1288,7 +1257,7 @@ export default function MultiStageSetup() {
                       )}
                     </select>
                     {effectiveRounds(stage) > 1 && commonGameType(stage) === 'custom' && (
-                      <span className="text-[10px] leading-tight text-slate-500">
+                      <span className="text-xs leading-tight text-slate-400">
                         {isEnglish
                           ? 'Set each round below under "Per-round match length".'
                           : '已启用逐轮不同，在下方「赛段内规则 → 逐轮局数」里逐轮设置。'}
@@ -1299,17 +1268,17 @@ export default function MultiStageSetup() {
               </div>
 
               {/* 赛段关系：名单从哪里来，晋级到哪里去 */}
-              <div className="space-y-3 rounded-lg border border-slate-700/40 bg-slate-900/20 p-3">
-                <span className="text-xs font-medium text-slate-400">
+              <div className="space-y-3 border-t border-slate-700/50 pt-4">
+                <span className="text-sm font-semibold text-slate-100">
                   {isEnglish ? 'Stage relationships' : '赛段关系'}
                 </span>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-400">
                       {isEnglish ? 'Roster source' : '名单来源'}
                     </span>
                     {index === 0 ? (
-                      <div className="rounded-lg border border-slate-700/50 bg-slate-800/30 px-2 py-1.5 text-[11px] leading-tight text-slate-400">
+                      <div className="text-sm [overflow-wrap:anywhere] leading-tight text-slate-400">
                         {isEnglish ? 'Imported for this stage' : '本赛段自行导入名单'}
                       </div>
                     ) : (
@@ -1321,25 +1290,22 @@ export default function MultiStageSetup() {
                               key={previous.id}
                               type="button"
                               onClick={() => toggleSourceStage(stage.id, previous.id)}
-                              className={`rounded-lg px-2 py-1 text-[11px] transition-colors ${
-                                active
-                                  ? 'border border-gold-500/30 bg-gold-500/20 text-gold-400'
-                                  : 'border border-slate-700/50 bg-slate-800/50 text-slate-400 hover:border-slate-600'
-                              }`}
+                              aria-pressed={active}
+                              className={choiceButton + ' min-w-0 px-3 text-left [overflow-wrap:anywhere]'}
                             >
-                              {previous.name || (isEnglish ? 'Untitled stage' : '未命名赛段')}
+                              <span>{previous.name || (isEnglish ? 'Untitled stage' : '未命名赛段')}</span>
                             </button>
                           );
                         })}
                         {upstreamNames.length === 0 && (
-                          <span className="text-[10px] leading-6 text-slate-500">
+                          <span className="text-xs leading-6 text-slate-400">
                             {isEnglish ? 'Not set: import a roster manually' : '未选择：自行导入名单'}
                           </span>
                         )}
                       </div>
                     )}
                     {upstreamNames.length > 0 && (
-                      <span className="block text-[10px] text-slate-500">
+                      <span className="block text-xs text-slate-400 [overflow-wrap:anywhere]">
                         {isEnglish
                           ? `Advancers come from ${upstreamNames.join(', ')}`
                           : `晋级选手来自 ${upstreamNames.join('、')}`}
@@ -1347,10 +1313,10 @@ export default function MultiStageSetup() {
                     )}
                   </div>
                   <div className="space-y-1.5">
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-400">
                       {isEnglish ? 'Advancement path' : '晋级去向'}
                     </span>
-                    <div className="rounded-lg border border-slate-700/50 bg-slate-800/30 px-2 py-1.5 text-[11px] leading-relaxed text-slate-400">
+                    <div className="text-sm [overflow-wrap:anywhere] leading-relaxed text-slate-400">
                       {downstreamNames.length > 0
                         ? downstreamNames.join(isEnglish ? ', ' : '、')
                         : (isEnglish ? 'No target stage yet' : '暂未指向任何赛段')}
@@ -1361,11 +1327,11 @@ export default function MultiStageSetup() {
 
               {/* 接收名单落位：从上游晋级的选手到达本赛段后怎么排 */}
               {upstreamStagesOf(stage, stages).length > 0 && (
-                <div className="space-y-3 rounded-lg border border-slate-700/40 bg-slate-900/20 p-3">
-                  <span className="text-xs font-medium text-slate-400">
+                <div className="space-y-3 border-t border-slate-700/50 pt-4">
+                  <span className="text-sm font-semibold text-slate-100">
                     {isEnglish ? 'Arrival arrangement' : '接收名单落位'}
                   </span>
-                  <p className="text-[10px] leading-relaxed text-slate-500">
+                  <p className="text-xs leading-relaxed text-slate-400">
                     {isEnglish
                       ? 'How advancers from earlier stages are arranged once they arrive here. First pick the order, then decide how players from the same group are handled.'
                       : '从上游赛段晋级的选手到达本赛段后怎么排：先决定「排成什么顺序」，再决定「同组的人怎么处理」。'}
@@ -1375,15 +1341,16 @@ export default function MultiStageSetup() {
               )}
 
               {/* 赛段内规则：轮次局制、跨组配对与签表对位 */}
-              <div className="space-y-3 rounded-lg border border-slate-700/40 bg-slate-900/20 p-3">
-                <span className="text-xs font-medium text-slate-400">
+              <div className="space-y-3 border-t border-slate-700/50 pt-4">
+                <span className="text-sm font-semibold text-slate-100">
                   {isEnglish ? 'In-stage rules' : '赛段内规则'}
                 </span>
 
                 <details id={`round-rules-${stage.id}`} className="group">
-                  <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-[11px] text-slate-400 hover:text-slate-200">
+                  <summary className="flex min-h-10 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-md py-1 text-sm text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400">
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 transition-transform group-open:rotate-90" />
                     <span>{isEnglish ? 'Per-round match length' : '逐轮局数'}</span>
-                    <span className="text-[10px] text-slate-500">
+                    <span className="text-xs text-slate-400">
                       {Array.from({ length: effectiveRounds(stage) }, (_, i) =>
                         (stage.roundGameTypes[i] ?? stage.gameType).toUpperCase()
                       ).join(' / ')}
@@ -1392,7 +1359,7 @@ export default function MultiStageSetup() {
                   <div className="mt-2 space-y-1">
                     {Array.from({ length: effectiveRounds(stage) }, (_, i) => i + 1).map(round => (
                       <div key={round} className="flex items-center gap-2">
-                        <span className="w-12 shrink-0 text-[10px] text-slate-500">
+                        <span className="w-14 shrink-0 text-xs text-slate-400">
                           {isEnglish ? `Round ${round}` : `第${round}轮`}
                         </span>
                         <div className="grid flex-1 grid-cols-4 gap-1">
@@ -1405,11 +1372,8 @@ export default function MultiStageSetup() {
                                 next[round - 1] = gameType;
                                 updateStage(stage.id, { roundGameTypes: next });
                               }}
-                              className={`rounded px-1 py-0.5 text-[10px] font-medium transition-colors ${
-                                stage.roundGameTypes[round - 1] === gameType
-                                  ? 'bg-gold-500/20 text-gold-400'
-                                  : 'bg-slate-800/50 text-slate-400 hover:bg-slate-700/40'
-                              }`}
+                              aria-pressed={stage.roundGameTypes[round - 1] === gameType}
+                              className={choiceButton + ' min-w-0 px-1'}
                             >
                               {gameType.toUpperCase()}
                             </button>
@@ -1423,25 +1387,25 @@ export default function MultiStageSetup() {
               </div>
 
               {laterStages.length > 0 && (
-              <div className="space-y-3 rounded-lg border border-slate-700/40 bg-slate-900/20 p-3">
+              <div className="space-y-3 border-t border-slate-700/50 pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-400">
+                  <span className="text-sm font-semibold text-slate-100">
                     {isEnglish ? 'Advancement destinations' : '晋级去向'}
                   </span>
-                  <span className="text-[10px] text-slate-500">
+                  <span className="text-xs text-slate-400">
                     {isEnglish ? 'Who moves on, and where.' : '先决定谁能晋级，再决定晋级到哪。'}
                   </span>
                 </div>
 
                 {planSlots.length === 0 && !isRankPairsStage && (
-                  <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] leading-relaxed text-amber-200/90">
+                  <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs leading-relaxed text-amber-200/90">
                     {isEnglish
                       ? 'No destination configured yet — the downstream stage will receive nobody.'
                       : '还没有配置去向，下游赛段将收不到任何选手。'}
                   </p>
                 )}
                 {planSlots.length === 0 && isRankPairsStage && (
-                  <p className="rounded border border-slate-700/50 bg-slate-800/40 px-2 py-1.5 text-[10px] leading-relaxed text-slate-400">
+                  <p className="text-xs leading-relaxed text-slate-400">
                     {isEnglish
                       ? 'Nothing to configure here: the winner of each in-group pair advance to the downstream stage through its own arrival arrangement.'
                       : '这里不用配置：同组名次配对的胜者会按下游赛段的「接收名单落位」自动进入，不需要再写去向。'}
@@ -1449,18 +1413,17 @@ export default function MultiStageSetup() {
                 )}
 
                 {planSlots.map(slot => (
-                  <div key={slot.id} className="space-y-2 rounded-lg border border-slate-700/50 bg-slate-800/40 p-2.5">
+                  <div key={slot.id} className="space-y-2 border-l border-slate-700/70 pl-3">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="shrink-0 text-[11px] text-slate-400">
+                      <span className="shrink-0 text-sm text-slate-400">
                         {isEnglish ? 'Goes to' : '晋级到'}
                       </span>
                       <select
                         value={slot.targetStageId}
                         onChange={event => setPlanSlotTarget(stage.id, slot.id, event.target.value)}
                         aria-label={isEnglish ? 'Destination stage' : '晋级目标赛段'}
-                        className={`min-w-0 flex-1 rounded border bg-slate-800/60 px-1.5 py-1 text-[11px] text-slate-200 outline-none focus:border-gold-500/40 focus-visible:ring-1 focus-visible:ring-gold-400/50 ${
-                          slot.targetStageId ? 'border-slate-700/50' : 'border-amber-500/60'
-                        }`}
+                        className={fieldClass + ' flex-1'}
+                        aria-invalid={!slot.targetStageId}
                       >
                         <option value="">{isEnglish ? 'Choose stage' : '选择赛段'}</option>
                         {laterStages.map(target => (
@@ -1473,7 +1436,7 @@ export default function MultiStageSetup() {
                         type="button"
                         onClick={() => removePlanSlot(stage.id, slot.id)}
                         aria-label={isEnglish ? 'Remove destination' : '删除这条去向'}
-                        className="rounded border border-rose-500/25 bg-rose-500/10 px-1.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60"
+                        className={removeButton}
                       >
                         {isEnglish ? 'Remove' : '删除'}
                       </button>
@@ -1488,17 +1451,16 @@ export default function MultiStageSetup() {
                       return (
                         <div
                           key={`${slot.id}-selector-${selectorIndex}`}
-                          className="rounded border border-slate-700/40 bg-slate-900/40 p-2"
+                          className="border-t border-slate-700/50 py-2"
                         >
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                          <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-400">
                             <span>{isEnglish ? 'Pick' : '选人'}</span>
-                            <div className="flex overflow-hidden rounded border border-slate-700/50">
+                            <div className="flex min-w-0 max-w-full flex-wrap gap-1">
                               <button
                                 type="button"
                                 onClick={() => updateSelector(stage.id, slot.id, selectorIndex, { mode: 'rank' })}
-                                className={`px-1.5 py-1 text-[10px] font-medium transition-colors ${
-                                  winsMode ? 'bg-slate-800/60 text-slate-400' : 'bg-gold-500/20 text-gold-400'
-                                }`}
+                                aria-pressed={!winsMode}
+                                className={choiceButton + ' px-3'}
                               >
                                 {isEnglish ? 'by rank' : '按名次'}
                               </button>
@@ -1512,9 +1474,8 @@ export default function MultiStageSetup() {
                                       : {}),
                                   })
                                 }
-                                className={`px-1.5 py-1 text-[10px] font-medium transition-colors ${
-                                  winsMode ? 'bg-gold-500/20 text-gold-400' : 'bg-slate-800/60 text-slate-400'
-                                }`}
+                                aria-pressed={winsMode}
+                                className={choiceButton + ' px-3'}
                               >
                                 {eliminationSource
                                   ? (isEnglish ? 'by round' : '按淘汰轮次')
@@ -1586,12 +1547,12 @@ export default function MultiStageSetup() {
                               type="button"
                               onClick={() => removeSelector(stage.id, slot.id, selectorIndex)}
                               aria-label={isEnglish ? 'Remove condition' : '删除这个条件'}
-                              className="ml-auto rounded border border-rose-500/25 bg-rose-500/10 px-1.5 py-1 text-rose-300 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60"
+                              className={removeButton}
                             >
                               {isEnglish ? 'Remove' : '删除'}
                             </button>
                           </div>
-                          <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                          <p className="mt-1 text-xs leading-relaxed text-slate-400">
                             {winsMode
                               ? (eliminationSource
                                 ? (isEnglish
@@ -1611,7 +1572,7 @@ export default function MultiStageSetup() {
                     <button
                       type="button"
                       onClick={() => addSelector(stage.id, slot.id, stage)}
-                      className="rounded border border-dashed border-slate-600/60 px-2 py-1 text-[11px] text-slate-400 transition-colors hover:border-gold-500/40 hover:text-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
+                      className={addButton}
                     >
                       {isEnglish ? 'Add condition' : '添加选人条件'}
                     </button>
@@ -1621,12 +1582,12 @@ export default function MultiStageSetup() {
                 <button
                   type="button"
                   onClick={() => addPlanSlot(stage.id, laterStages[0]?.id ?? '', stage.kind)}
-                  className="rounded border border-dashed border-slate-600/60 px-2 py-1 text-[11px] text-slate-400 hover:border-gold-500/40 hover:text-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
+                  className={addButton}
                 >
                   {isEnglish ? 'Add destination' : '添加去向'}
                 </button>
 
-                <p className="text-[10px] leading-relaxed text-slate-500">
+                <p className="text-xs leading-relaxed text-slate-400">
                   {isEnglish
                     ? 'Each condition is checked inside every source group. "Best N across groups" then keeps only the top N candidates (e.g. the best four 3rd places). A stage may point to several destinations. Arrangement (order and same-group handling) is set on the receiving stage under "Arrival arrangement".'
                     : '每个条件都会在来源赛段的每个小组里分别判定；「跨组取 N」再把所有小组的候选人按积分、胜场、胜率排一遍，只留前 N 名（例如 4 个小组只收最好的 4 个第三名）。同一赛段可以有多条去向。落位（排成什么顺序、同组怎么处理）在接收方赛段的「接收名单落位」里设置。'}
@@ -1641,32 +1602,36 @@ export default function MultiStageSetup() {
           <button
             type="button"
             onClick={addStage}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-600/60 bg-slate-800/30 py-3 text-xs text-slate-400 transition-colors hover:border-gold-500/40 hover:text-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
+            className={addButton + ' w-full'}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="size-4" />
             {isEnglish ? 'Add stage' : '添加赛段'}
           </button>
 
+        </div>
+
+        <aside className="min-w-0 space-y-4">
           {/* 规则检查：结构、赛段内规则、晋级规则与赛段关系一起体检 */}
-          <section className="space-y-2 rounded-lg border border-slate-700/50 bg-slate-800/50 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-slate-300">
-                {isEnglish ? 'Rule check' : '规则检查'}
-              </span>
+          <section className="workspace-panel workspace-panel-primary space-y-3 rounded-xl p-4">
+            <h2 className="workspace-panel-heading flex items-center gap-2">
+              <ClipboardCheck aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />
+              {isEnglish ? 'Rule check' : '规则检查'}
+            </h2>
+            <div aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {ruleErrors.length === 0 && ruleIssues.length === 0 && (
-                <span className="text-[11px] text-emerald-400/80">
+                <span className="text-sm text-emerald-400/80">
                   {isEnglish ? 'No problems found.' : '检查通过，可以开赛。'}
                 </span>
               )}
               {ruleErrors.length > 0 && (
-                <span className="text-[11px] text-rose-300">
+                <span className="text-sm text-rose-300">
                   {isEnglish
                     ? `${ruleErrors.length} blocking issue(s)`
                     : `${ruleErrors.length} 项必须修正`}
                 </span>
               )}
               {ruleIssues.length - ruleErrors.length > 0 && (
-                <span className="text-[11px] text-amber-300">
+                <span className="text-sm text-amber-300">
                   {isEnglish
                     ? `${ruleIssues.length - ruleErrors.length} warning(s)`
                     : `${ruleIssues.length - ruleErrors.length} 项提示`}
@@ -1678,12 +1643,12 @@ export default function MultiStageSetup() {
                 {ruleIssues.map((issue, index) => (
                   <li
                     key={`${issue.stageId ?? 'global'}-${index}`}
-                    className={`flex gap-2 text-[11px] leading-relaxed ${
+                    className={`flex gap-2 text-sm leading-relaxed ${
                       issue.severity === 'error' ? 'text-rose-300' : 'text-amber-300'
                     }`}
                   >
                     <span className="shrink-0">{issue.severity === 'error' ? '✕' : '!'}</span>
-                    <span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
                       {issue.stageName ? `${issue.stageName}：` : ''}
                       {issue.message}
                     </span>
@@ -1694,17 +1659,14 @@ export default function MultiStageSetup() {
           </section>
 
           {/* 赛事流程图：箭头按选手的晋级方向绘制，一个赛段可以有多个下游 */}
-          <section className="space-y-2 rounded-lg border border-slate-700/50 bg-slate-800/50 p-4">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span className="text-xs font-medium text-slate-300">
-                {isEnglish ? 'Event flow' : '赛事流程图'}
-              </span>
-              <span className="text-[10px] text-slate-500">
-                {isEnglish
-                  ? 'Arrows follow where players actually advance.'
-                  : '箭头按选手的晋级方向绘制。'}
-              </span>
-            </div>
+          <section className="workspace-panel space-y-3 rounded-xl p-4">
+            <h2 className="workspace-panel-heading flex items-center gap-2">
+              <GitFork aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />
+              {isEnglish ? 'Event flow' : '赛事流程图'}
+            </h2>
+            <p className="text-xs text-slate-400">
+              {isEnglish ? 'Arrows show where players advance.' : '箭头表示选手的晋级方向。'}
+            </p>
             <EventFlowDiagram
               stages={stages.map(stage => ({
                 id: stage.id,
@@ -1716,24 +1678,25 @@ export default function MultiStageSetup() {
                 note: isEnglish ? `${stage.groupCount} groups` : `${stage.groupCount} 组`,
               }))}
               isEnglish={isEnglish}
+              direction="vertical"
             />
           </section>
-        </div>
+        </aside>
       </main>
 
-      <footer className="sticky bottom-0 border-t border-slate-700/50 bg-slate-900/80 px-3 py-3 backdrop-blur-sm sm:px-6">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
-          <span className="flex items-center gap-1.5 text-xs text-slate-500">
-            <Swords className="h-3.5 w-3.5" />
+      <footer className="sticky bottom-0 z-20 border-t border-slate-800/80 bg-[#101927] pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 sm:px-6">
+          <span className="flex items-center gap-1.5 text-xs text-slate-400">
+            <Swords aria-hidden="true" className="size-4 shrink-0" />
             {isEnglish
               ? `${stages.length} stage(s) configured`
               : `已配置 ${stages.length} 个赛段`}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex max-w-full items-center gap-2">
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="rounded-lg border border-slate-700/50 bg-slate-800/50 px-4 py-2 text-sm text-slate-300 transition-colors hover:bg-slate-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60"
+              className={secondaryButton}
             >
               {isEnglish ? 'Cancel' : '取消'}
             </button>
@@ -1741,9 +1704,9 @@ export default function MultiStageSetup() {
               type="button"
               onClick={startEvent}
               disabled={!canStartEvent || isReadOnly}
-              className="flex items-center gap-2 rounded-lg border border-gold-500/40 bg-gold-500/20 px-4 py-2 text-sm font-medium text-gold-400 transition-colors hover:bg-gold-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-gold-400 px-3 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-gold-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/60 disabled:cursor-not-allowed disabled:opacity-40 sm:px-4"
             >
-              <Trophy className="h-4 w-4" />
+              <Trophy aria-hidden="true" className="size-4 shrink-0" />
               {isEnglish ? 'Continue to setup' : '进入赛事设置'}
             </button>
           </div>
