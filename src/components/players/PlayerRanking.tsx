@@ -1,10 +1,51 @@
-import { Trophy, Medal, Award, BarChart2 } from 'lucide-react';
-import { useCurrentGroup } from '../../store/useTournamentStore';
+import { BarChart2, Trophy } from 'lucide-react';
 import { useMemo } from 'react';
 import { useLanguagePreference } from '../../i18n/context';
-import { getEliminationTitleI18n, getEliminatedRound, getPlayerMatchHistory } from '../../utils/ranking';
+import { useCurrentGroup } from '../../store/useTournamentStore';
+import {
+  getEliminationPlacement, getEliminationTitleI18n, getEliminatedRound, getPlayerMatchHistory, type MatchHistoryResult,
+} from '../../utils/ranking';
 import { getRankedPlayers, detectTieGroups } from '../../utils/swissPairing';
 import { VirtualizedList } from '../common/VirtualizedList';
+
+const resultStyles = {
+  win: ['W', 'bg-emerald-950/60 text-emerald-200'],
+  loss: ['L', 'bg-rose-950/60 text-rose-200'],
+  draw: ['D', 'bg-slate-700/70 text-slate-200'],
+  bye: ['B', 'bg-sky-950/60 text-sky-200'],
+};
+const RESULTS_PER_LINE = 10;
+const rankingColumns = 'grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2';
+const rankingViewport = 'max-h-[min(58dvh,30rem)] xl:max-h-[32rem] [scrollbar-gutter:stable]';
+
+function ResultBlock({ result }: { result: MatchHistoryResult }) {
+  const [letter, colors] = resultStyles[result];
+  return (
+    <span className={`inline-flex size-4 shrink-0 items-center justify-center rounded text-[11px] font-semibold leading-none ${colors}`}>
+      {letter}
+    </span>
+  );
+}
+
+function RankBadge({ rank }: { rank: number }) {
+  return rank === 1 ? (
+    <span className="flex items-center justify-center text-gold-400">
+      <Trophy aria-hidden="true" className="size-4" />
+      <span className="sr-only">1</span>
+    </span>
+  ) : (
+    <span className="text-center text-xs font-medium tabular-nums text-slate-400">{rank}</span>
+  );
+}
+
+function WinRate({ label, title, rate }: { label: string; title: string; rate: number }) {
+  return (
+    <div title={title}>
+      <dt className="text-slate-400">{label}</dt>
+      <dd className="font-medium tabular-nums text-slate-200">{(rate * 100).toFixed(1)}%</dd>
+    </div>
+  );
+}
 
 export function PlayerRanking() {
   const currentGroup = useCurrentGroup();
@@ -46,288 +87,163 @@ export function PlayerRanking() {
     return new Set(tieGroups.flat().map(p => p.id));
   }, [tieGroups]);
 
-  const getRankBadge = (rank: number) => {
-    if (rank === 1) {
-      return <Trophy className="w-5 h-5 text-yellow-400" />;
-    }
-    if (rank === 2) {
-      return <Medal className="w-5 h-5 text-slate-300" />;
-    }
-    if (rank === 3) {
-      return <Award className="w-5 h-5 text-amber-500" />;
-    }
-    return <span className="text-base font-bold text-slate-400 font-mono">{rank}</span>;
-  };
-
-  const getResultBlock = (result: 'win' | 'loss' | 'draw' | 'bye') => {
-    if (result === 'win') {
-      return (
-        <div className="w-4 h-4 rounded bg-red-500 flex items-center justify-center text-[9px] font-bold text-white leading-none">
-          W
-        </div>
-      );
-    }
-    if (result === 'loss') {
-      return (
-        <div className="w-4 h-4 rounded bg-black border border-slate-600 flex items-center justify-center text-[9px] font-bold text-white leading-none">
-          L
-        </div>
-      );
-    }
-    if (result === 'draw') {
-      return (
-        <div className="w-4 h-4 rounded bg-teal-500 flex items-center justify-center text-[9px] font-bold text-white leading-none">
-          D
-        </div>
-      );
-    }
-    return (
-      <div className="w-4 h-4 rounded bg-amber-500 flex items-center justify-center text-[9px] font-bold text-white leading-none">
-        B
-      </div>
-    );
-  };
-
-  if (currentGroup.currentRound === 0) {
-    return (
-      <div className="glass-panel rounded-2xl p-5 h-full flex flex-col">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
-            <BarChart2 className="w-5 h-5 text-gold-400" />
-            {isEnglish ? 'Leaderboard' : '排行榜'}
-          </h2>
-        </div>
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center text-slate-500">
-            <BarChart2 className="w-16 h-16 mx-auto mb-4 opacity-20" />
-            <p className="text-sm">{isEnglish ? 'Tournament has not started yet' : '比赛尚未开始'}</p>
-            <p className="text-xs mt-1">{isEnglish ? 'The ranking will appear once matches begin.' : '开始比赛后将显示排名'}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const isMultiGame = currentGroup.gameType !== 'bo1';
   const isSingleElimination = currentGroup.pairingType === 'single_elimination';
+  const showEliminated = !(isCompleted && isSingleElimination);
+  const participants = rankedPlayers.filter(player => !player.dropped && (showEliminated || !player.eliminated)).length;
+  const eliminated = showEliminated ? rankedPlayers.filter(player => player.eliminated).length : 0;
+  const dropped = rankedPlayers.filter(player => player.dropped).length;
+  const hasSwissStatuses = !isSingleElimination && rankedPlayers.some(player =>
+    player.dropped || (player.eliminated && !isCompleted) || tiedPlayerIds.has(player.id) || (player.playoffWins ?? 0) > 0
+  );
+  // Keep each virtual row tall enough for its history without widening the sidebar.
+  const historyLines = Math.max(1, Math.ceil(currentGroup.currentRound / RESULTS_PER_LINE));
+  const swissRowHeight = 88 + (historyLines - 1) * 18 + (hasSwissStatuses ? 28 : 0);
+  const isStarted = currentGroup.currentRound > 0;
 
   return (
-    <div className="glass-panel rounded-2xl p-4 h-full flex flex-col">
-      <div className="flex items-center justify-between mb-3 shrink-0">
-        <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
-          <BarChart2 className="w-4 h-4 text-gold-400" />
+    <section className="workspace-panel min-w-0 rounded-xl p-4">
+      <header className="mb-4 space-y-2">
+        <h2 className="workspace-panel-heading flex items-center gap-2">
+          <BarChart2 aria-hidden="true" className="workspace-panel-icon size-4 shrink-0" />
           {isEnglish ? 'Leaderboard' : '排行榜'}
         </h2>
-        <div className="flex items-center gap-2 text-[10px] text-slate-400">
-          <span>{rankedPlayers.filter(p => !p.dropped && !(isCompleted && isSingleElimination && p.eliminated)).length} {isEnglish ? 'players' : '人参赛'}</span>
-          {!(isCompleted && isSingleElimination) && rankedPlayers.some(p => p.eliminated) && (
-            <span className="text-slate-400">{rankedPlayers.filter(p => p.eliminated).length} {isEnglish ? 'eliminated' : '淘汰'}</span>
-          )}
-          {rankedPlayers.some(p => p.dropped) && (
-            <span className="text-rose-400">{rankedPlayers.filter(p => p.dropped).length} {isEnglish ? 'dropped' : '弃赛'}</span>
-          )}
-          {tiedPlayerIds.size > 0 && (
-            <span className="text-amber-400" title={isEnglish ? `${tiedPlayerIds.size} players have identical tiebreak stats and need a playoff to decide placement.` : `${tiedPlayerIds.size} 名选手所有破分指标完全相同，需加赛区分名次`}>
-              {tiedPlayerIds.size} {isEnglish ? 'need playoff' : '人需加赛'}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {isSingleElimination ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="grid grid-cols-12 gap-1.5 border-b border-slate-700/40 px-2 py-1.5 text-[10px] font-medium text-slate-500">
-            <div className="col-span-1">#</div>
-            <div className="col-span-5">{isEnglish ? 'Player' : '选手'}</div>
-            <div className="col-span-2 text-center">{isEnglish ? 'Title' : '头衔'}</div>
-            <div className="col-span-2 text-center">{isEnglish ? 'Record' : '战绩'}</div>
-            <div className="col-span-2 text-center">{isEnglish ? 'Elim. round' : '淘汰轮'}</div>
+        {isStarted && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+            <span className="font-medium text-slate-200">{participants} {isEnglish ? 'players' : '人参赛'}</span>
+            {eliminated > 0 && <span>{eliminated} {isEnglish ? 'eliminated' : '淘汰'}</span>}
+            {dropped > 0 && <span>{dropped} {isEnglish ? 'dropped' : '弃赛'}</span>}
+            {tiedPlayerIds.size > 0 && (
+              <span className="text-slate-300" title={isEnglish ? `${tiedPlayerIds.size} players have identical tiebreak stats and need a playoff to decide placement.` : `${tiedPlayerIds.size} 名选手所有破分指标完全相同，需加赛区分名次`}>
+                {tiedPlayerIds.size} {isEnglish ? 'need playoff' : '人需加赛'}
+              </span>
+            )}
           </div>
-          <VirtualizedList
-            items={rankedPlayers}
-            itemHeight={36}
-            getKey={player => player.id}
-            className="-mr-1 min-h-0 flex-1 pr-1 pt-1"
-            renderItem={(player, index) => {
-              const rank = index + 1;
-              return (
-                <div className="h-full pb-0.5">
-                  <div
-                    className={`grid h-full grid-cols-12 items-center gap-1.5 rounded-md px-2 transition-all
-                      ${rank <= 3 ? 'bg-slate-800/40' : 'bg-slate-800/20'}
-                      ${rank === 1 ? 'border-l-2 border-yellow-400' : ''}
-                      ${player.dropped
-                        ? 'opacity-60'
-                        : (player.eliminated && !(isCompleted && isSingleElimination))
-                          ? 'opacity-60'
-                          : ''}
-                      hover:bg-slate-800/50`}
-                  >
-                    <div className="col-span-1 flex items-center">{getRankBadge(rank)}</div>
-                    <div className="col-span-5 min-w-0 flex items-center gap-1.5">
-                      <span className={`font-medium text-sm truncate ${
-                        rank === 1 ? 'text-yellow-400'
-                          : player.dropped ? 'text-rose-400'
-                          : (isCompleted && isSingleElimination) ? 'text-white'
-                          : player.eliminated ? 'text-slate-400'
-                          : 'text-white'
-                      } ${player.dropped ? 'line-through' : ''}`}>
-                        {player.name}
-                      </span>
-                      {player.eliminated && !(isCompleted && isSingleElimination) && (
-                        <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-slate-600/30 text-slate-300 border border-slate-500/30">
-                          {isEnglish ? 'Eliminated' : '淘汰'}
-                        </span>
-                      )}
-                      {player.dropped && (
-                        <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                          {isEnglish ? 'Dropped' : '弃赛'}
-                        </span>
-                      )}
-                    </div>
-                    <div className="col-span-2 flex items-center justify-center">
-                      <span className={`text-xs font-bold ${
-                        rank === 1 ? 'text-yellow-400' : rank === 2 ? 'text-slate-300' : 'text-amber-500'
-                      }`}>
-                        {currentGroup.status === 'completed'
-                          ? getEliminationTitleI18n(rank, currentGroup.totalRounds, language)
-                          : '-'}
-                      </span>
-                    </div>
-                    <div className="col-span-2 flex items-center justify-center">
-                      <span className="font-mono font-bold text-sm text-white">
-                        {player.wins}-{player.losses}
-                      </span>
-                    </div>
-                    <div className="col-span-2 flex items-center justify-center">
-                      {getEliminatedRound(player.id, currentGroup.matches) !== null ? (
-                        <span className="text-xs text-slate-300">{isEnglish ? `Round ${getEliminatedRound(player.id, currentGroup.matches)}` : `第${getEliminatedRound(player.id, currentGroup.matches)}轮`}</span>
-                      ) : rank === 1 ? (
-                        <span className="text-xs text-yellow-400">{isEnglish ? 'Champion' : '冠军'}</span>
-                      ) : (
-                        <span className="text-xs text-slate-500">-</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            }}
-          />
+        )}
+      </header>
+
+      {!isStarted ? (
+        <div className="py-8 text-center">
+          <p className="text-sm font-medium text-slate-200">{isEnglish ? 'Tournament has not started yet' : '比赛尚未开始'}</p>
+          <p className="mt-1 text-xs text-slate-400">{isEnglish ? 'The ranking will appear once matches begin.' : '开始比赛后将显示排名'}</p>
         </div>
       ) : (
-        <VirtualizedList
-          items={rankedPlayers}
-          itemHeight={52}
-          getKey={player => player.id}
-          className="-mr-1 min-h-0 flex-1 pr-1"
-          renderItem={(player, index) => {
-            const rank = index + 1;
-            const history = getPlayerMatchHistory(player.id, currentGroup.matches, currentGroup.totalRounds);
-            const isDead = player.dropped || (player.eliminated && !isCompleted);
-
-            return (
-              <div className="h-full pb-1">
-                <div
-                  className={`h-full rounded-md px-2 py-1.5 transition-all
-                    ${rank <= 3 ? 'bg-slate-800/40' : 'bg-slate-800/20'}
-                    ${rank === 1 ? 'border-l-2 border-yellow-400' : ''}
-                    ${isDead ? 'opacity-60' : ''}
-                    hover:bg-slate-800/50`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 shrink-0 flex items-center justify-center">
-                      {getRankBadge(rank)}
-                    </span>
-                    <span className={`flex-1 min-w-0 font-medium text-sm truncate ${
-                      rank === 1 ? 'text-yellow-400'
-                        : player.dropped ? 'text-rose-400'
-                        : player.eliminated ? 'text-slate-400'
-                        : 'text-white'
-                    } ${player.dropped ? 'line-through' : ''}`}>
-                      {player.name}
-                    </span>
-                    {player.eliminated && !isCompleted && (
-                      <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-slate-600/30 text-slate-300 border border-slate-500/30">
-                        {isEnglish ? 'Eliminated' : '淘汰'}
-                      </span>
-                    )}
-                    {player.dropped && (
-                      <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                        {isEnglish ? 'Dropped' : '弃赛'}
-                      </span>
-                    )}
-                    {tiedPlayerIds.has(player.id) && (
-                      <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30" title={isEnglish ? 'All tiebreak stats are identical; a playoff is needed to decide placement.' : '所有破分指标完全相同，需加赛区分名次'}>
-                        {isEnglish ? 'Playoff' : '需加赛'}
-                      </span>
-                    )}
-                    {(player.playoffWins || 0) > 0 && (
-                      <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" title={isEnglish ? 'Playoff wins (not counted toward regular scores, only used to separate rankings).' : '加赛胜场（不计入常规小分，仅用于区分名次）'}>
-                        {isEnglish ? `Playoff ${player.playoffWins}W` : `加赛${player.playoffWins}胜`}
-                      </span>
-                    )}
-                    <span className="shrink-0 font-mono font-bold text-xs text-white">
-                      {player.wins}-{player.losses}
-                    </span>
-                    <div className="shrink-0 flex gap-1 items-center min-w-0">
-                      {history.length > 0 ? (
-                        history.map((h, i) => (
-                          <div key={i} className="shrink-0">{getResultBlock(h.result)}</div>
-                        ))
-                      ) : (
-                        <span className="text-[10px] text-slate-500">{t.none}</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 pl-8 mt-0.5 text-[10px] text-slate-400 font-mono">
-                    <span title={isEnglish ? 'Opponent win rate' : '对手胜率'}>{isEnglish ? 'Opp. W' : '对胜'} <span className="text-slate-300">{(player.opponentWinRate * 100).toFixed(1)}%</span></span>
-                    {isMultiGame ? (
-                      <>
-                        <span className="text-slate-700">·</span>
-                        <span title={isEnglish ? 'Game win rate' : '局胜率'}>{isEnglish ? 'Game W' : '局胜'} <span className="text-slate-300">{(player.gameWinRate * 100).toFixed(1)}%</span></span>
-                        <span className="text-slate-700">·</span>
-                        <span title={isEnglish ? 'Opponent game win rate' : '对手局胜率'}>{isEnglish ? 'Opp. Game W' : '对局胜'} <span className="text-slate-300">{(player.opponentGameWinRate * 100).toFixed(1)}%</span></span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-slate-700">·</span>
-                        <span title={isEnglish ? 'Opponents-of-opponents win rate' : '对手对手胜率'}>{isEnglish ? 'Opp. opp. W' : '对对胜'} <span className="text-slate-300">{(player.opponentOpponentWinRate * 100).toFixed(1)}%</span></span>
-                      </>
-                    )}
-                  </div>
-                </div>
+        <>
+          {isSingleElimination ? (
+            <>
+              <div className={`${rankingColumns} border-b border-slate-700/50 px-2 pb-2 text-xs font-medium text-slate-400 [scrollbar-gutter:stable] overflow-y-auto`}>
+                <span className="text-center">#</span>
+                <span>{isEnglish ? 'Player' : '选手'}</span>
+                <span>{isEnglish ? 'Record' : '战绩'}</span>
               </div>
-            );
-          }}
-        />
-      )}
+              <VirtualizedList
+                items={rankedPlayers}
+                itemHeight={64}
+                getKey={player => player.id}
+                className={rankingViewport}
+                renderItem={(player, index) => {
+                  const rank = index + 1;
+                  const eliminatedRound = getEliminatedRound(player.id, currentGroup.matches);
+                  const title = isCompleted ? getEliminationTitleI18n(rank, currentGroup.totalRounds, language) : null;
+                  const elimination = eliminatedRound !== null
+                    ? (isEnglish ? `Round ${eliminatedRound}` : `第${eliminatedRound}轮`)
+                    : rank === 1 ? (isEnglish ? 'Champion' : '冠军') : null;
 
-      <div className="mt-3 pt-3 border-t border-slate-700/40 shrink-0">
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[10px] text-slate-500">
-          <span className="font-medium text-slate-400">{t.matchHistory}:</span>
-          <div className="flex items-center gap-1">
-            {getResultBlock('win')}
-            <span>{t.winLegend}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {getResultBlock('loss')}
-            <span>{t.lossLegend}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {getResultBlock('draw')}
-            <span>{t.drawLegend}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {getResultBlock('bye')}
-            <span>{t.byeLegend}</span>
-          </div>
-        </div>
-        <div className="text-center text-[10px] text-slate-600 mt-1.5">
-          {isSingleElimination
-            ? (isEnglish ? 'Ranking criteria: remaining rounds → wins → losses → name' : '排名依据：未被淘汰轮次 → 胜场数 → 败场数 → 姓名')
-            : (isEnglish ? `Ranking criteria: wins → opponent win rate ${isMultiGame ? '→ personal game win rate → opponent game win rate' : '→ opponents-of-opponents win rate'}` : `排名依据：胜场数 → 对手胜率 ${isMultiGame ? '→ 本人局胜率 → 对手局胜率' : '→ 对手对手胜率'}`)}
-        </div>
-      </div>
-    </div>
+                  return (
+                    <div className={`${rankingColumns} absolute inset-0 content-center gap-y-1 border-b border-slate-700/40 px-2 ${rank === 1 ? 'bg-slate-800/50' : ''}`}>
+                      <RankBadge rank={isCompleted ? getEliminationPlacement(rank) : rank} />
+                      <span className={`truncate text-sm font-semibold ${rank === 1 ? 'text-gold-400' : 'text-white'} ${player.dropped ? 'line-through' : ''}`} title={player.name}>
+                        {player.name}
+                      </span>
+                      <span className="justify-self-end text-sm font-semibold tabular-nums text-white">{player.wins}-{player.losses}</span>
+                      <div className="col-start-2 col-end-4 flex flex-wrap items-center gap-x-2 text-[11px] leading-4 text-slate-400">
+                        {title && <span title={isEnglish ? 'Title' : '头衔'} className={rank === 1 ? 'font-medium text-gold-400' : 'text-slate-200'}>{title}</span>}
+                        {elimination && elimination !== title && (
+                          <span title={isEnglish ? 'Elim. round' : '淘汰轮'} className={rank === 1 && eliminatedRound === null ? 'text-gold-400' : 'text-slate-300'}>{elimination}</span>
+                        )}
+                        {player.eliminated && !isCompleted && <span>{isEnglish ? 'Eliminated' : '淘汰'}</span>}
+                        {player.dropped && <span>{isEnglish ? 'Dropped' : '弃赛'}</span>}
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+            </>
+          ) : (
+            <VirtualizedList
+              items={rankedPlayers}
+              itemHeight={swissRowHeight}
+              getKey={player => player.id}
+              className={rankingViewport}
+              renderItem={(player, index) => {
+                const rank = index + 1;
+                const history = getPlayerMatchHistory(player.id, currentGroup.matches, currentGroup.totalRounds);
+
+                return (
+                  <div className={`absolute inset-0 space-y-1 border-b border-slate-700/40 px-2 py-2 ${rank === 1 ? 'bg-slate-800/50' : ''}`}>
+                    <div className={rankingColumns}>
+                      <RankBadge rank={rank} />
+                      <span className={`truncate text-sm font-semibold ${rank === 1 ? 'text-gold-400' : 'text-white'} ${player.dropped ? 'line-through' : ''}`} title={player.name}>
+                        {player.name}
+                      </span>
+                      <span className="text-sm font-semibold tabular-nums text-white">{player.wins}-{player.losses}</span>
+                    </div>
+                    <dl className={`grid gap-x-1.5 text-[11px] leading-3 ${isMultiGame ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                      <WinRate label={isEnglish ? 'Opp. W' : '对胜'} title={isEnglish ? 'Opponent win rate' : '对手胜率'} rate={player.opponentWinRate} />
+                      {isMultiGame ? (
+                        <>
+                          <WinRate label={isEnglish ? 'Game W' : '局胜'} title={isEnglish ? 'Game win rate' : '局胜率'} rate={player.gameWinRate} />
+                          <WinRate label={isEnglish ? 'Opp. GW' : '对局胜'} title={isEnglish ? 'Opponent game win rate' : '对手局胜率'} rate={player.opponentGameWinRate} />
+                        </>
+                      ) : (
+                        <WinRate label={isEnglish ? 'Opp. opp. W' : '对对胜'} title={isEnglish ? 'Opponents-of-opponents win rate' : '对手对手胜率'} rate={player.opponentOpponentWinRate} />
+                      )}
+                    </dl>
+                    <div className="grid w-fit grid-cols-[repeat(10,1rem)] gap-0.5">
+                      {history.length > 0 ? history.map(({ round, result }) => (
+                        <ResultBlock key={round} result={result} />
+                      )) : <span className="col-span-full text-[11px] leading-4 text-slate-400">{t.none}</span>}
+                    </div>
+                    {hasSwissStatuses && (
+                      <div className="flex flex-wrap items-center gap-x-2 text-[11px] leading-3 text-slate-300">
+                        {player.eliminated && !isCompleted && <span>{isEnglish ? 'Eliminated' : '淘汰'}</span>}
+                        {player.dropped && <span>{isEnglish ? 'Dropped' : '弃赛'}</span>}
+                        {tiedPlayerIds.has(player.id) && (
+                          <span title={isEnglish ? 'All tiebreak stats are identical; a playoff is needed to decide placement.' : '所有破分指标完全相同，需加赛区分名次'}>
+                            {isEnglish ? 'Playoff' : '需加赛'}
+                          </span>
+                        )}
+                        {(player.playoffWins || 0) > 0 && (
+                          <span title={isEnglish ? 'Playoff wins (not counted toward regular scores, only used to separate rankings).' : '加赛胜场（不计入常规小分，仅用于区分名次）'}>
+                            {isEnglish ? `Playoff ${player.playoffWins}W` : `加赛${player.playoffWins}胜`}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              }}
+            />
+          )}
+
+          <footer className="space-y-2 pt-3 text-xs leading-relaxed text-slate-400">
+            {!isSingleElimination && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px] text-slate-300">
+                <span className="font-medium">{t.matchHistory}:</span>
+                <span className="inline-flex items-center gap-1"><ResultBlock result="win" />{t.winLegend}</span>
+                <span className="inline-flex items-center gap-1"><ResultBlock result="loss" />{t.lossLegend}</span>
+                <span className="inline-flex items-center gap-1"><ResultBlock result="draw" />{t.drawLegend}</span>
+                <span className="inline-flex items-center gap-1"><ResultBlock result="bye" />{t.byeLegend}</span>
+              </div>
+            )}
+            <p>
+              {isSingleElimination
+                ? (isEnglish ? 'Ranking criteria: remaining rounds → wins → losses → name' : '排名依据：未被淘汰轮次 → 胜场数 → 败场数 → 姓名')
+                : (isEnglish ? `Ranking criteria: wins → opponent win rate ${isMultiGame ? '→ personal game win rate → opponent game win rate' : '→ opponents-of-opponents win rate'}` : `排名依据：胜场数 → 对手胜率 ${isMultiGame ? '→ 本人局胜率 → 对手局胜率' : '→ 对手对手胜率'}`)}
+            </p>
+          </footer>
+        </>
+      )}
+    </section>
   );
 }

@@ -90,8 +90,7 @@ export interface HelpCopy {
   links: string;
   github: string;
   bilibili: string;
-  qq: string;
-  qqHint: string;
+  email: string;
   contact: string;
   footer: string;
 }
@@ -128,6 +127,9 @@ export const HELP_CONTENT_ZH: HelpCopy = {
       title: '全局操作',
       items: [
         { keys: 'Ctrl/Cmd + K', description: '打开命令面板。' },
+        { keys: 'Ctrl/Cmd + S', description: '保存当前赛事。在只读标签页中不可用。' },
+        { keys: 'Ctrl/Cmd + E', description: '打开 Excel 导出窗口。' },
+        { keys: 'Ctrl/Cmd + Shift + S', description: '导出当前赛事的 JSON 备份。' },
         { keys: 'Ctrl/Cmd + Z', description: '撤销上一操作。' },
         { keys: 'Ctrl/Cmd + Shift + Z', description: '重做上一操作。' },
         { keys: 'Ctrl + Y / Cmd + Y', description: '重做上一操作。' },
@@ -278,9 +280,8 @@ export const HELP_CONTENT_ZH: HelpCopy = {
   links: '相关链接',
   github: 'GitHub 项目地址',
   bilibili: '开发者 B 站主页',
-  qq: '开发者 QQ',
-  qqHint: '加好友备注来意',
-  contact: '如有 Bug 反馈、功能建议或规则讨论，欢迎联系开发者（ShiyiPai）。',
+  email: '开发者邮箱',
+  contact: '如有 Bug 反馈、功能建议或规则讨论，欢迎发送邮件联系开发者（ShiyiPai）。',
   footer: '诗意 · 比赛战绩统计系统 · 本地数据存储 · 无需联网',
 };
 
@@ -316,6 +317,9 @@ export const HELP_CONTENT_EN: HelpCopy = {
       title: 'Global',
       items: [
         { keys: 'Ctrl/Cmd + K', description: 'Open the command palette.' },
+        { keys: 'Ctrl/Cmd + S', description: 'Save the current tournament. Unavailable in read-only tabs.' },
+        { keys: 'Ctrl/Cmd + E', description: 'Open the Excel export dialog.' },
+        { keys: 'Ctrl/Cmd + Shift + S', description: 'Export a JSON backup of the current tournament.' },
         { keys: 'Ctrl/Cmd + Z', description: 'Undo the previous operation.' },
         { keys: 'Ctrl/Cmd + Shift + Z', description: 'Redo the previous operation.' },
         { keys: 'Ctrl + Y / Cmd + Y', description: 'Redo the previous operation.' },
@@ -461,9 +465,8 @@ export const HELP_CONTENT_EN: HelpCopy = {
   links: 'Links',
   github: 'GitHub project',
   bilibili: 'Developer Bilibili',
-  qq: 'Developer QQ',
-  qqHint: 'Mention the purpose when adding',
-  contact: 'For bug reports, feature requests, or rule discussions, contact the developer (ShiyiPai).',
+  email: 'Developer email',
+  contact: 'For bug reports, feature requests, or rule discussions, email the developer (ShiyiPai).',
   footer: 'Poetic · Tournament Results System · Local-only data storage',
 };
 

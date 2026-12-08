@@ -49,7 +49,8 @@ function isNavigationOnly(
 
 export function createStoreSet(
   rawSet: RawSet,
-  get: StoreGet
+  get: StoreGet,
+  persistCompetition = saveCompetition
 ): StoreSet {
   let pendingSnapshot: CompetitionHistoryEntry | null = null;
   let flushScheduled = false;
@@ -118,7 +119,7 @@ export function createStoreSet(
         historyPast: [],
         historyFuture: [],
       });
-      if (options.persist !== false) saveCompetition(nextCompetition);
+      if (options.persist !== false) persistCompetition(nextCompetition);
       if (options.persist !== false) queueMicrotask(persistCurrentHistory);
       return;
     }
@@ -134,7 +135,7 @@ export function createStoreSet(
     }
 
     rawSet(nextPartial);
-    if (options.persist !== false) saveCompetition(nextCompetition);
+    if (options.persist !== false) persistCompetition(nextCompetition);
     if (options.persist !== false && options.history === 'skip') {
       queueMicrotask(persistCurrentHistory);
     }

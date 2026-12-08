@@ -2,6 +2,7 @@ import { BadgeCheck, Download, ListPlus, Lock, Save, Upload } from 'lucide-react
 import { useEffect, useRef, useState } from 'react';
 import { useLanguagePreference } from '../../i18n/context';
 import { useTournamentStore } from '../../store/useTournamentStore';
+import { useLoadingStore } from '../../store/useLoadingStore';
 import { useShallow } from 'zustand/react/shallow';
 import {
   getRosterWorkbookColumnsFromFile,
@@ -17,6 +18,17 @@ import {
   type RosterValidationSummary,
 } from '../../utils/playerProfiles';
 
+async function runRosterFileOperation(key: 'importing' | 'exporting', operation: () => Promise<void>) {
+  const { loading, setLoading } = useLoadingStore.getState();
+  if (loading[key]) return;
+  setLoading(key, true);
+  try {
+    await operation();
+  } finally {
+    setLoading(key, false);
+  }
+}
+
 export function RosterProfilePanel() {
   const { language } = useLanguagePreference();
   const isEnglish = language === 'en';
@@ -31,6 +43,8 @@ export function RosterProfilePanel() {
     importPlayerProfiles: state.importPlayerProfiles,
     lockRoster: state.lockRoster,
   })));
+  const isImporting = useLoadingStore(state => state.loading.importing);
+  const isExporting = useLoadingStore(state => state.loading.exporting);
   const [columns, setColumns] = useState<RosterColumnChoices>({ name: '' });
   const [headers, setHeaders] = useState<string[]>([]);
   const [summary, setSummary] = useState<RosterValidationSummary>(() => validateRoster(competition));
@@ -50,24 +64,26 @@ export function RosterProfilePanel() {
   const handleFile = async (file?: File) => {
     if (!file) return;
     try {
-      const detected = await getRosterWorkbookColumnsFromFile(file);
-      if (detected.isResultCollection) {
-        setHeaders([]);
-        setColumns({ name: '' });
-        setMessage(isEnglish
-          ? 'This is a match-result collection workbook, not a player roster. Current players, groups, and format settings were kept unchanged.'
-          : '这是比赛结果收集表，不是选手信息表。当前选手、分组和赛制数据已保留。');
-        return;
-      }
-      setHeaders(detected.headers);
-      setColumns(detected.detected);
-      if (detected.detected.name) {
-        await importProfiles(file, detected.detected, { preview: true });
-      } else {
-        setMessage(isEnglish
-          ? 'Columns detected, but no nickname column was found.'
-          : '已识别表头，但没有找到昵称列。');
-      }
+      await runRosterFileOperation('importing', async () => {
+        const detected = await getRosterWorkbookColumnsFromFile(file);
+        if (detected.isResultCollection) {
+          setHeaders([]);
+          setColumns({ name: '' });
+          setMessage(isEnglish
+            ? 'This is a match-result collection workbook, not a player roster. Current players, groups, and format settings were kept unchanged.'
+            : '这是比赛结果收集表，不是选手信息表。当前选手、分组和赛制数据已保留。');
+          return;
+        }
+        setHeaders(detected.headers);
+        setColumns(detected.detected);
+        if (detected.detected.name) {
+          await importProfiles(file, detected.detected, { preview: true });
+        } else {
+          setMessage(isEnglish
+            ? 'Columns detected, but no nickname column was found.'
+            : '已识别表头，但没有找到昵称列。');
+        }
+      });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     }
@@ -155,7 +171,7 @@ export function RosterProfilePanel() {
     const file = fileInputRef.current?.files?.[0];
     if (!file) return;
     try {
-      await importProfiles(file, columns);
+      await runRosterFileOperation('importing', () => importProfiles(file, columns));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     }
@@ -188,13 +204,15 @@ export function RosterProfilePanel() {
 
   const handleDownloadTemplate = async () => {
     try {
-      await downloadRosterTemplate({
-        groupNames: competition.groups.map(group => group.name),
-        isEnglish,
+      await runRosterFileOperation('exporting', async () => {
+        await downloadRosterTemplate({
+          groupNames: competition.groups.map(group => group.name),
+          isEnglish,
+        });
+        setMessage(isEnglish
+          ? 'Template downloaded: fill in rows under the header, then import it here.'
+          : '模板已下载：在表头下面逐行填写后，回到这里导入即可。');
       });
-      setMessage(isEnglish
-        ? 'Template downloaded: fill in rows under the header, then import it here.'
-        : '模板已下载：在表头下面逐行填写后，回到这里导入即可。');
     } catch (error) {
       setMessage(isEnglish
         ? `Could not create the template: ${error instanceof Error ? error.message : String(error)}`
@@ -222,7 +240,7 @@ export function RosterProfilePanel() {
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => fileInputRef.current?.click()}
-              disabled={locked}
+              disabled={locked || isImporting}
               className="w-full rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300 disabled:opacity-40"
             >
               <Upload className="mr-1 inline h-3.5 w-3.5" />
@@ -244,7 +262,8 @@ export function RosterProfilePanel() {
           </div>
           <button
             onClick={() => void handleDownloadTemplate()}
-            className="w-full rounded-lg border border-slate-600 bg-slate-800/60 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-slate-700/50"
+            disabled={isExporting}
+            className="w-full rounded-lg border border-slate-600 bg-slate-800/60 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-slate-700/50 disabled:opacity-40"
             title={isEnglish
               ? 'XLSX with a roster sheet (nickname, participant code, UID, QQ, group) and a field guide sheet.'
               : 'XLSX 模板：一张「选手名单」（昵称、编号、UID、QQ、小组）加一张填写说明。'}
@@ -284,7 +303,7 @@ export function RosterProfilePanel() {
               ))}
               <button
                 onClick={() => void handleImport()}
-                disabled={!columns.name}
+                disabled={!columns.name || isImporting}
                 className="w-full rounded-lg bg-emerald-500/15 px-3 py-2 text-xs text-emerald-300 disabled:opacity-40"
               >
                 <Save className="mr-1 inline h-3.5 w-3.5" />

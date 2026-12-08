@@ -50,6 +50,7 @@ export default defineConfig(({ command }) => ({
     // 本项目发布到公共的 GitHub Pages，sourcemap 会把完整源码暴露给任何访问者，
     // 因此生产构建默认不生成；需要排查线上问题时用 VITE_SOURCEMAP=1 临时开启。
     sourcemap: process.env.VITE_SOURCEMAP === '1',
+    minify: 'terser',
     chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
@@ -63,11 +64,8 @@ export default defineConfig(({ command }) => ({
             if (id.includes('html2canvas')) {
               return 'html2canvas-vendor';
             }
-            if (id.includes('react-router-dom') || id.includes('/react/') || id.includes('/react-dom/')) {
+            if (id.includes('react-router-dom') || id.includes('/react/') || id.includes('/react-dom/') || id.includes('zustand')) {
               return 'react-vendor';
-            }
-            if (id.includes('zustand')) {
-              return 'state-vendor';
             }
             if (id.includes('lucide-react') || id.includes('clsx') || id.includes('tailwind-merge')) {
               return 'ui-vendor';

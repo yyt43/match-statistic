@@ -2,11 +2,11 @@
 
 [中文 README](./README.md)
 
-Current version: v0.7.4
+Current version: v0.7.5
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Pages](https://img.shields.io/badge/Deploy-GitHub%20Pages-blue)](https://yyt43.github.io/match-statistic/)
-[![Release](https://img.shields.io/badge/Release-v0.7.4-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.7.4)
+[![Release](https://img.shields.io/badge/Release-v0.7.5-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.7.5)
 
 ![Project preview](./docs/social-preview.png)
 
@@ -32,7 +32,7 @@ This project is suited for tournament management, club events, team activities, 
 - Resonance Cup preset: four 32-player groups play five BO3 Swiss rounds, the top four from each group advance to 16-player playoffs, and playoff series are BO3 / BO5 / BO5 / BO7; every field stays editable after loading
 - Advancement engine: calculate, preview, confirm; revertible, and upstream results lock once the downstream stage has started
 - Shared format draft: apply one configuration to the current group or all groups, with a pre-start event summary
-- Dedicated pre-start workspace: hide rankings and match tables, keep group actions in the current-group bar, and use format, players, and event-data columns
+- Dedicated pre-start workspace: hide rankings and match tables; switch between Format, Players, and Prepare from the mobile bottom navigation. The Prepare panel is titled Start preparation and appears alongside the other setup columns on desktop.
 - Swiss / single-elimination support: elimination brackets follow roster order by default, can be adjusted before play, then lock into a fixed advancement path
 - One-click Excel import: import player lists from plain text, CSV, TXT, and XLSX
 - Multi-sheet workbook support: automatically identify sheet names as group names and import by group
@@ -46,7 +46,7 @@ This project is suited for tournament management, club events, team activities, 
 - Single-writer protection: the first tab edits while other tabs become read-only
 - Configurable tiebreak chains: BO1 / multi-game presets plus custom metric ordering
 - Consistent exports: rankings, image rankings, match tables, and summaries include participant code and UID
-- Mobile adaptation: the pre-start workspace stacks vertically and header stats/actions wrap on small screens
+- Mobile navigation: use Format, Players, and Prepare before starting, then Matches, Ranking, Manage, and Export during a tournament; the workspace respects safe areas and preserves drafts when switching sections
 - Adaptive player preview: automatically uses 1-4 columns by group count, including a stable 2x2 layout for four groups
 - Start validation: block starting while roster codes, UIDs, QQ values, or nicknames still have errors
 - Quick score entry: multi-group scoring with search, filters, detailed keyboard scores, and recorded-score display
@@ -392,6 +392,8 @@ Final rankings are decided by playoff results; they are not based on playoff win
 ## Related Links
 
 - [GitHub Repository](https://github.com/yyt43/match-statistic)
+- [Developer email](mailto:2845850691@qq.com)
+- [Developer on Bilibili](https://space.bilibili.com/526320039)
 - [Live Demo](https://yyt43.github.io/match-statistic/)
 - [CHANGELOG](CHANGELOG.md)
 

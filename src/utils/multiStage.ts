@@ -150,7 +150,7 @@ export function describeGroupConfig(group: TournamentGroup, isEnglish: boolean):
       ? (isEnglish
           ? `${group.plannedPlayerCount} slots pending`
           : `${group.plannedPlayerCount} 个位置待定`)
-      : (isEnglish ? 'No roster' : '暂无名单');
+      : (isEnglish ? 'No roster' : '暂无数据');
   const roundLabel = isEnglish ? `${group.totalRounds} rounds` : `${group.totalRounds} 轮`;
   return `${playerLabel} · ${roundLabel} · ${describeGroupGameTypes(group)}`;
 }

@@ -36,10 +36,15 @@ if (!browserPath) {
   process.exit(0);
 }
 
+if (!existsSync(join(root, 'dist', 'index.html'))) {
+  throw new Error('dist/index.html not found. Run npm run build first.');
+}
+
 mkdirSync(join(root, 'visual-baselines'), { recursive: true });
 mkdirSync(join(root, 'test-results', 'visual'), { recursive: true });
 const server = spawn(process.execPath, [
   join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
+  'preview',
   '--host',
   '127.0.0.1',
   '--port',
@@ -47,20 +52,20 @@ const server = spawn(process.execPath, [
   '--strictPort',
 ], {
   cwd: root,
-  stdio: 'ignore',
+  stdio: 'inherit',
 });
 
 const browser = await chromium.launch({
   executablePath: browserPath,
   headless: true,
-  args: ['--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage'],
+  args: ['--disable-gpu', '--disable-gpu-compositing', '--disable-software-rasterizer', '--no-sandbox', '--disable-dev-shm-usage'],
 });
 
 try {
-  await waitFor(() => fetch(appUrl, { signal: AbortSignal.timeout(1000) }), 15000);
+  await waitFor(() => fetch(appUrl, { signal: AbortSignal.timeout(1000) }), 45000);
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await page.addInitScript(() => localStorage.setItem('tournament-onboarding-v1', '1'));
-  await page.goto(appUrl, { waitUntil: 'networkidle' });
+  await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
   // 首页是赛事类型选择，先进入单阶段赛事工作区再打开帮助页。
   await page.getByRole('button', { name: '进入设置' }).first().click();
   await page.getByTitle('帮助与说明').first().click();
@@ -69,7 +74,7 @@ try {
 
   for (const scene of scenes) {
     await page.setViewportSize(scene.viewport);
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByTitle('帮助与说明').first().click();
     await page.getByText('功能概览').waitFor();
     await page.evaluate(() => document.fonts.ready);

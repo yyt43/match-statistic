@@ -1,5 +1,5 @@
 import { PlayoffPanel } from './PlayoffPanel';
-import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguagePreference } from '../../i18n/context';
 import { formatText } from '../../i18n/data';
@@ -52,10 +52,14 @@ const HistoryManager = lazy(() =>
   import('../data/HistoryManager').then(module => ({ default: module.HistoryManager }))
 );
 
+export type SetupSection = 'format' | 'players' | 'data';
+
 interface ControlPanelProps {
   onShowConfirm: () => void;
   onShowConfirmAll?: () => void;
   setupLayout?: boolean;
+  setupSection?: SetupSection;
+  setupPreview?: ReactNode;
 }
 
 function fitRoundGameTypes(
@@ -92,41 +96,41 @@ function renderStartConfirmGroup(group: TournamentGroup, isEnglish: boolean) {
   return (
     <div
       key={group.id}
-      className={`rounded-lg border p-3 ${
+      className={`rounded-lg p-3 ${
         willStart
-          ? 'border-slate-700/60 bg-slate-900/35'
-          : 'border-slate-700/40 bg-slate-900/20 opacity-70'
+          ? 'bg-slate-800/60'
+          : 'bg-slate-900/30'
       }`}
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-medium text-slate-100">{group.name}</span>
-        <span className={`rounded px-2 py-1 text-[10px] ${
+        <span className={`rounded px-2 py-1 text-[11px] ${
           willStart
-            ? 'bg-emerald-500/10 text-emerald-300'
+            ? 'bg-slate-700/50 text-slate-200'
             : 'bg-slate-700/40 text-slate-400'
         }`}>
           {statusLabel}
         </span>
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
-        <span className="rounded border border-slate-700/60 bg-slate-800/70 px-2 py-1 text-slate-300">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+        <span className="text-slate-300">
           {group.players.length}{isEnglish ? ' players' : '人'}
         </span>
-        <span className="rounded border border-slate-700/60 bg-slate-800/70 px-2 py-1 text-slate-300">
+        <span className="text-slate-300">
           {group.pairingType === 'swiss'
             ? (isEnglish ? 'Swiss' : '瑞士轮')
             : (isEnglish ? 'Single elimination' : '单败淘汰')}
         </span>
-        <span className="rounded border border-slate-700/60 bg-slate-800/70 px-2 py-1 text-slate-300">
+        <span className="text-slate-300">
           {group.totalRounds}{isEnglish ? ' rounds' : '轮'}
         </span>
-        <span className="rounded border border-slate-700/60 bg-slate-800/70 px-2 py-1 text-slate-300">
+        <span className="text-slate-300">
           {uniformGameType
             ? roundTypes[0]?.toUpperCase()
             : roundTypes.map(type => type.toUpperCase()).join(' / ')}
         </span>
         {group.pairingType === 'swiss' && (
-          <span className="rounded border border-slate-700/60 bg-slate-800/70 px-2 py-1 text-slate-300">
+          <span className="text-slate-300">
             {isEnglish ? 'Tiebreak: ' : '破分链：'}{tiebreakLabel}
           </span>
         )}
@@ -139,6 +143,8 @@ export function ControlPanel({
   onShowConfirm,
   onShowConfirmAll,
   setupLayout = false,
+  setupSection = 'format',
+  setupPreview,
 }: ControlPanelProps) {
   const currentGroup = useCurrentGroup();
   const isCurrentRoundComplete = useIsCurrentRoundComplete();
@@ -159,8 +165,6 @@ export function ControlPanel({
     resetCompetition,
     updateCompetitionName,
     applyGroupConfiguration,
-    actionError,
-    clearActionError,
   } = useTournamentStore(useShallow(state => ({
     competition: state.competition,
     startAllGroups: state.startAllGroups,
@@ -175,8 +179,6 @@ export function ControlPanel({
     resetCompetition: state.resetCompetition,
     updateCompetitionName: state.updateCompetitionName,
     applyGroupConfiguration: state.applyGroupConfiguration,
-    actionError: state.actionError,
-    clearActionError: state.clearActionError,
   })));
 
   const competitionKind = getCompetitionKind(competition);
@@ -185,7 +187,8 @@ export function ControlPanel({
     : competitionKind === 'multi_stage'
       ? (isEnglish ? 'Rules' : '规则说明')
       : null;
-  const stagedLayout = rulesTabLabel !== null;
+  const setupPanelClass = (section: SetupSection) =>
+    `workspace-panel min-w-0 rounded-xl p-4 xl:block ${setupSection === section ? 'block' : 'hidden'}`;
   const stageList = useMemo(() => getOrderedStages(competition), [competition]);
   const currentStage = useMemo(
     () => stageList.find(stage => stage.groupIds.includes(currentGroup.id)),
@@ -219,7 +222,6 @@ export function ControlPanel({
   // 数字输入框字符串缓冲（允许清空编辑中间态）
   const [playerCountInput, setPlayerCountInput] = useState<string>(String(currentGroup.players.length));
   const [totalRoundsInput, setTotalRoundsInput] = useState<string>(String(currentGroup.totalRounds));
-  const controlScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setNameInput(competition.name);
@@ -342,42 +344,45 @@ export function ControlPanel({
   };
 
   const systemTools = useMemo(() => (
-    <div className="grid grid-cols-2 gap-1.5 border-t border-slate-700/40 pt-2">
+    <div className="space-y-2 border-t border-slate-700/40 pt-3">
+      <h3 className="text-xs font-medium text-slate-400">{isEnglish ? 'System tools' : '系统工具'}</h3>
+      <div className="grid grid-cols-2 gap-2">
       <button
         onClick={() => setShowStorageHealth(true)}
-        className="flex w-full items-center justify-center gap-1.5 rounded-md bg-slate-800/30 py-1.5 text-[11px] text-slate-500 transition-colors hover:bg-emerald-500/5 hover:text-emerald-400"
+        className="flex w-full items-center justify-center gap-1.5 rounded-md min-h-9 bg-slate-800/50 px-2 py-2 text-xs text-slate-300 transition-colors hover:bg-slate-700/70 hover:text-white"
       >
         <ShieldCheck className="w-3.5 h-3.5" />
         {isEnglish ? 'Storage health' : '存储体检'}
       </button>
       <button
         onClick={() => setShowBackupManager(true)}
-        className="flex w-full items-center justify-center gap-1.5 rounded-md bg-slate-800/30 py-1.5 text-[11px] text-slate-500 transition-colors hover:bg-sky-500/5 hover:text-sky-400"
+        className="flex w-full items-center justify-center gap-1.5 rounded-md min-h-9 bg-slate-800/50 px-2 py-2 text-xs text-slate-300 transition-colors hover:bg-slate-700/70 hover:text-white"
       >
         <History className="w-3.5 h-3.5" />
         {isEnglish ? 'Backup manager' : '备份管理'}
       </button>
       <button
         onClick={() => setShowAuditLog(true)}
-        className="flex w-full items-center justify-center gap-1.5 rounded-md bg-slate-800/30 py-1.5 text-[11px] text-slate-500 transition-colors hover:bg-indigo-500/5 hover:text-indigo-400"
+        className="flex w-full items-center justify-center gap-1.5 rounded-md min-h-9 bg-slate-800/50 px-2 py-2 text-xs text-slate-300 transition-colors hover:bg-slate-700/70 hover:text-white"
       >
         <History className="w-3.5 h-3.5" />
         {t.auditLog}
       </button>
       <button
         onClick={() => setShowHistoryManager(true)}
-        className="flex w-full items-center justify-center gap-1.5 rounded-md bg-slate-800/30 py-1.5 text-[11px] text-slate-500 transition-colors hover:bg-violet-500/5 hover:text-violet-400"
+        className="flex w-full items-center justify-center gap-1.5 rounded-md min-h-9 bg-slate-800/50 px-2 py-2 text-xs text-slate-300 transition-colors hover:bg-slate-700/70 hover:text-white"
       >
         <History className="w-3.5 h-3.5" />
         {isEnglish ? 'Operation history' : '操作历史'}
       </button>
       <button
         onClick={() => setShowResetConfirm(true)}
-        className="col-span-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-slate-800/30 py-1.5 text-[11px] text-slate-500 transition-colors hover:bg-rose-500/5 hover:text-rose-400"
+        className="col-span-2 flex w-full items-center justify-center gap-1.5 rounded-md min-h-9 px-2 py-2 text-xs text-rose-300 transition-colors hover:bg-rose-500/10 hover:text-rose-200"
       >
         <RotateCcw className="w-3.5 h-3.5" />
         {isEnglish ? 'Reset tournament' : '重置比赛'}
       </button>
+      </div>
     </div>
   ), [isEnglish, t.auditLog]);
 
@@ -391,19 +396,19 @@ export function ControlPanel({
   const canStartCurrentStage = rosterValidation.valid && pendingUpstreamNames.length === 0;
   const startEventSection = isSetup && currentGroup.players.length >= 2
     ? (
-      <section className="space-y-2 border-t border-slate-700/50 pt-3">
+      <section className="space-y-2 border-t border-slate-700/40 pt-4">
         <div className="text-xs font-medium text-slate-300">
           {isEnglish ? 'Start event' : '开始比赛'}
         </div>
         {pendingUpstreamNames.length > 0 && (
-          <div className="rounded-md border border-sky-500/25 bg-sky-500/10 px-2 py-1.5 text-[10px] text-sky-300">
+          <div className="rounded-md bg-slate-800/70 p-2 text-xs leading-relaxed text-slate-300">
             {isEnglish
               ? `Waiting for ${pendingUpstreamNames.join(', ')} to confirm its advancers.`
               : `等待${pendingUpstreamNames.join('、')}确认晋级后才能开赛。`}
           </div>
         )}
         {!rosterValidation.valid && (
-          <div className="rounded-md border border-rose-500/25 bg-rose-500/10 px-2 py-1.5 text-[10px] text-rose-300">
+          <div className="rounded-md bg-rose-950/30 p-2 text-xs leading-relaxed text-rose-200">
             {isEnglish
               ? `${rosterValidation.issues.length} roster issues must be resolved before starting.`
               : `还有 ${rosterValidation.issues.length} 项选手档案异常，处理后才能开赛。`}
@@ -432,7 +437,7 @@ export function ControlPanel({
             setStartConfirmTarget('all');
           }}
           disabled={!canStartCurrentStage}
-          className="flex w-full items-center justify-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2 py-2 text-[10px] font-medium text-emerald-400 transition-colors hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-gold-400 px-3 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-gold-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Play className="h-3.5 w-3.5" />
           {isEnglish ? 'Start all groups' : '全部小组同时开赛'}
@@ -456,7 +461,7 @@ export function ControlPanel({
 
   const stageBracketPreview = isSetup && currentGroup.players.length >= 2
     ? (
-      <section className="mb-3 space-y-2 rounded-lg border-t border-slate-700/50 pt-3">
+      <section className="mb-4 space-y-2">
         <div className="text-xs font-medium text-slate-300">
           {currentGroup.roundsLocked
             ? (isEnglish ? 'Pairings' : '对阵')
@@ -472,14 +477,14 @@ export function ControlPanel({
                 <span className="min-w-0 flex-1 truncate">
                   {first ? `${first.participantCode ?? ''} ${first.name}`.trim() : (isEnglish ? 'Bye' : '轮空')}
                   {first?.profile?.origin && (
-                    <span className="ml-1 text-[10px] text-slate-500">{first.profile.origin}</span>
+                    <span className="ml-1 text-[11px] text-slate-400">{first.profile.origin}</span>
                   )}
                 </span>
-                <span className="shrink-0 text-slate-500">vs</span>
+                <span className="shrink-0 text-slate-400">vs</span>
                 <span className="min-w-0 flex-1 truncate text-right">
                   {second ? `${second.participantCode ?? ''} ${second.name}`.trim() : (isEnglish ? 'Bye' : '轮空')}
                   {second?.profile?.origin && (
-                    <span className="ml-1 text-[10px] text-slate-500">{second.profile.origin}</span>
+                    <span className="ml-1 text-[11px] text-slate-400">{second.profile.origin}</span>
                   )}
                 </span>
               </li>
@@ -487,7 +492,7 @@ export function ControlPanel({
           </ul>
         ) : (
           currentGroup.eliminationBracket && (
-            <div className="rounded-lg bg-slate-900/40 p-3">
+            <div className="rounded-lg bg-slate-900/30 p-3">
               <EliminationBracketTree group={currentGroup} isEnglish={isEnglish} />
             </div>
           )
@@ -499,11 +504,11 @@ export function ControlPanel({
   const competitionDataContent = (
     <div className="space-y-4">
       <section className="space-y-3">
-        {/* 设置布局下已有「赛事数据」标签，这里不再重复标题 */}
+        {/* 设置布局下由分区标题标识赛事数据。 */}
         {!setupLayout && (
           <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-            <Settings className="h-3.5 w-3.5 text-gold-400" />
-            {isEnglish ? 'Tournament data' : '赛事数据'}
+            <Settings className="h-3.5 w-3.5 workspace-panel-icon" />
+            {isEnglish ? 'Start preparation' : '开赛准备'}
           </div>
         )}
 
@@ -511,6 +516,7 @@ export function ControlPanel({
           <div className="flex items-center gap-2">
             <input
               type="text"
+              aria-label={isEnglish ? 'Tournament name' : '赛事名称'}
               value={nameInput}
               onChange={e => setNameInput(e.target.value)}
               onKeyDown={e => {
@@ -521,11 +527,11 @@ export function ControlPanel({
                 if (e.key === 'Escape') setIsEditingName(false);
               }}
               autoFocus
-              className="min-w-0 flex-1 rounded-lg border border-gold-500/50 bg-slate-700 px-3 py-1.5 text-sm text-white focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-slate-500/60 bg-slate-700 px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-slate-400"
             />
             <button
               onClick={() => { updateCompetitionName(nameInput); setIsEditingName(false); }}
-              className="rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs text-emerald-400 hover:bg-emerald-500/30"
+              className="rounded-lg bg-slate-700 px-3 py-2 text-xs font-medium text-slate-100 hover:bg-slate-600"
             >
               {isEnglish ? 'Save' : '保存'}
             </button>
@@ -533,16 +539,16 @@ export function ControlPanel({
         ) : (
           <button
             onClick={() => setIsEditingName(true)}
-            className="flex w-full items-center justify-between rounded-lg bg-slate-800/50 px-3 py-2 text-left text-sm text-slate-300 transition-colors hover:bg-slate-700/50"
+            className="flex w-full items-center justify-between rounded-lg bg-slate-800/50 px-3 py-2.5 text-left text-sm text-slate-200 transition-colors hover:bg-slate-700/50"
           >
-            <span className="truncate">{competition.name}</span>
-            <Edit2 className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+            <span className="min-w-0 truncate font-medium text-slate-100" title={competition.name}>{competition.name}</span>
+            <Edit2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           </button>
         )}
       </section>
 
       {isSetup && (
-        <section className="border-t border-slate-700/50 pt-3">
+        <section className="border-t border-slate-700/40 pt-4">
           <Suspense fallback={null}>
             <RosterProfilePanel />
           </Suspense>
@@ -551,52 +557,26 @@ export function ControlPanel({
 
       {startEventSection}
 
-      {setupLayout && (
-        <section className="border-t border-slate-700/50 pt-3">
-          {systemTools}
-        </section>
-      )}
+      {setupPreview}
+      {systemTools}
     </div>
   );
 
   return (
-    <div className={`flex flex-col border border-slate-700/40 rounded-2xl bg-slate-800/40 ${
-      setupLayout
-        ? 'overflow-visible xl:h-full xl:min-h-0 xl:overflow-hidden'
-        : 'h-full overflow-hidden'
-    }`}>
-      {actionError && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 border-b border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
-          <span className="flex-1 leading-relaxed">
-            {isEnglish ? actionError.en : actionError.zh}
-          </span>
-          <button
-            type="button"
-            onClick={clearActionError}
-            className="shrink-0 rounded px-1.5 py-0.5 text-rose-200 hover:bg-rose-500/20"
-          >
-            {isEnglish ? 'Dismiss' : '知道了'}
-          </button>
-        </div>
-      )}
+    <div className={setupLayout ? 'min-w-0' : 'workspace-panel min-w-0 rounded-xl'}>
       {/* 赛事名称 */}
       {!setupLayout && (
-      <div className="p-4 border-b border-slate-700/50">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-            <Settings className="w-4 h-4 text-gold-400" />
-            {isEnglish ? 'Tournament settings' : '赛事设置'}
-          </h2>
-        </div>
+      <header className="space-y-3 px-4 pt-4">
+        <h2 className="workspace-panel-heading flex items-center gap-2">
+          <Settings aria-hidden="true" className="workspace-panel-icon size-4 shrink-0" />
+          {isEnglish ? 'Tournament settings' : '赛事设置'}
+        </h2>
 
         {isEditingName ? (
           <div className="flex items-center gap-2">
             <input
               type="text"
+              aria-label={isEnglish ? 'Tournament name' : '赛事名称'}
               value={nameInput}
               onChange={e => setNameInput(e.target.value)}
               onKeyDown={e => {
@@ -607,11 +587,11 @@ export function ControlPanel({
                 if (e.key === 'Escape') setIsEditingName(false);
               }}
               autoFocus
-              className="flex-1 px-3 py-1.5 bg-slate-700 border border-gold-500/50 rounded-lg text-sm text-white focus:outline-none"
+              className="min-w-0 flex-1 px-3 py-1.5 bg-slate-700 border border-slate-500/60 rounded-lg text-sm text-white focus:outline-none focus:ring-1 focus:ring-slate-400"
             />
             <button
               onClick={() => { updateCompetitionName(nameInput); setIsEditingName(false); }}
-              className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 text-xs"
+              className="px-3 py-2 rounded-lg bg-slate-700 text-slate-100 hover:bg-slate-600 text-xs font-medium"
             >
               {isEnglish ? 'Save' : '保存'}
             </button>
@@ -620,93 +600,60 @@ export function ControlPanel({
           <button
             type="button"
             onClick={() => setIsEditingName(true)}
-            className="flex w-full items-center justify-between rounded-lg bg-slate-800/50 px-3 py-2 text-left text-sm text-slate-300 cursor-pointer hover:bg-slate-700/50 transition-colors"
+            className="flex w-full items-center justify-between rounded-lg bg-slate-800/50 px-3 py-2.5 text-left text-sm text-slate-200 cursor-pointer hover:bg-slate-700/50 transition-colors"
           >
-            <span>{competition.name}</span>
-            <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+            <span className="min-w-0 truncate font-medium text-slate-100" title={competition.name}>{competition.name}</span>
+            <Edit2 className="w-3.5 h-3.5 shrink-0 text-slate-400" />
           </button>
         )}
 
         {/* 文件操作 */}
-        <div className="mt-3 flex gap-2">
+        <div className="flex gap-2">
           <button
             onClick={() => exportCompetitionToFile(competition)}
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800/50 text-slate-300 hover:bg-slate-700/50 hover:text-white transition-colors text-xs border border-slate-700/50"
+            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800/60 text-slate-200 hover:bg-slate-700/80 hover:text-white transition-colors text-xs"
           >
             <Download className="w-3.5 h-3.5" />
             {isEnglish ? 'Export tournament data' : '导出比赛数据'}
           </button>
         </div>
-      </div>
+      </header>
       )}
 
-
       {!setupLayout && isSetup && (
-        <div className="border-b border-slate-700/50 px-4 py-3">
+        <div className="mt-4 px-4">
           <Suspense fallback={null}>
             <RosterProfilePanel />
           </Suspense>
         </div>
       )}
 
-      {setupLayout && (
-      <div className="grid grid-cols-3 border-b border-slate-700/50 bg-slate-800/40 sm:grid-cols-[minmax(190px,0.9fr)_minmax(0,1.5fr)_minmax(180px,0.85fr)] xl:grid-cols-[340px_minmax(460px,1fr)_280px]">
+      <div className={setupLayout ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]' : 'space-y-4 p-4'}>
         {isSetup && (
-          <div className="order-1 flex items-center justify-center gap-1.5 border-l border-slate-700/50 bg-gold-500/10 px-1 py-2.5 text-[10px] font-medium text-gold-400 sm:order-none sm:px-2 sm:text-xs">
-            {rulesTabLabel
-              ? <ShieldCheck className="w-3.5 h-3.5" />
-              : <Settings className="w-3.5 h-3.5" />}
-            <span className="truncate">{rulesTabLabel ?? (isEnglish ? 'Format' : '赛制管理')}</span>
-          </div>
-        )}
-        {isSetup && (
-          <div className="order-2 flex items-center justify-center gap-1.5 border-l border-slate-700/50 bg-gold-500/10 px-1 py-2.5 text-[10px] font-medium text-gold-400 sm:order-none sm:px-2 sm:text-xs">
-            <Users className="w-3.5 h-3.5" />
-            <span className="truncate">{isEnglish ? 'Players' : '选手管理'}</span>
-          </div>
-        )}
-        {setupLayout && (
-          <div className="order-3 flex items-center justify-center gap-1.5 border-l border-slate-700/50 px-1 py-2.5 text-[10px] font-medium text-slate-300 sm:order-none sm:px-2 sm:text-xs">
-            <Settings className="w-3.5 h-3.5 text-gold-400" />
-            {isEnglish ? 'Data' : '赛事数据'}
-          </div>
-        )}
-      </div>
-      )}
-
-      <div className={setupLayout
-        ? (stagedLayout
-            ? 'grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[minmax(190px,0.9fr)_minmax(0,1.5fr)_minmax(180px,0.85fr)]'
-            : 'grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[minmax(190px,0.9fr)_minmax(0,1.5fr)_minmax(180px,0.85fr)] xl:grid-cols-[340px_minmax(460px,1fr)_280px]')
-        : 'contents'}>
-      {setupLayout && (
-        <div className="order-3 min-w-0 border-b border-slate-700/50 p-4 sm:order-none sm:col-start-3 sm:row-start-1 sm:min-h-0 sm:overflow-y-auto sm:border-b-0 sm:border-l">
-          {competitionDataContent}
-        </div>
-      )}
-      <div
-        ref={controlScrollRef}
-        className={setupLayout
-          ? 'order-1 grid min-w-0 grid-cols-1 overflow-visible sm:order-none sm:col-span-2 sm:col-start-1 sm:row-start-1 sm:min-h-0 sm:grid-cols-[minmax(190px,0.9fr)_minmax(0,1.5fr)] sm:overflow-hidden xl:grid-cols-[340px_minmax(460px,1fr)]'
-          : 'flex-1 overflow-y-auto p-4 space-y-4'}
-      >
-        {/* 赛制管理：常驻显示，不再折叠 */}
-        {isSetup && (
-          <div className={setupLayout
-            ? 'min-w-0 overflow-visible border-b border-slate-700/50 p-4 sm:min-h-full sm:overflow-y-auto sm:border-b-0 sm:border-r'
-            : 'space-y-3'}
+          <section
+            id={setupLayout ? 'workspace-format' : undefined}
+            aria-labelledby={setupLayout ? 'workspace-format-heading' : undefined}
+            className={setupLayout ? setupPanelClass('format') : 'space-y-3'}
           >
+            {setupLayout && (
+              <h2 id="workspace-format-heading" className="workspace-panel-heading mb-4 flex items-center gap-2">
+                {rulesTabLabel
+                  ? <ShieldCheck aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />
+                  : <Settings aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />}
+                {rulesTabLabel ?? (isEnglish ? 'Format' : '赛制管理')}
+              </h2>
+            )}
             {rulesTabLabel ? <CompetitionRulesSummary /> : (
               <div className="space-y-3">
                 <div className="space-y-2">
-                  <label className="text-xs text-slate-500">{isEnglish ? 'Pairing type' : '配对方式'}</label>
+                  <label className="text-xs font-medium text-slate-300">{isEnglish ? 'Pairing type' : '配对方式'}</label>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       onClick={() => setDraftPairingType('swiss')}
                       className={`py-2 rounded-lg text-xs font-medium transition-colors ${
                         draftPairingType === 'swiss'
-                          ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
-                          : 'bg-slate-800/50 text-slate-400 border border-slate-700/50 hover:border-slate-600'
+                          ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60'
+                          : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'
                       }`}
                     >
                       {isEnglish ? 'Swiss' : '瑞士轮'}
@@ -715,8 +662,8 @@ export function ControlPanel({
                       onClick={() => setDraftPairingType('single_elimination')}
                       className={`py-2 rounded-lg text-xs font-medium transition-colors ${
                         draftPairingType === 'single_elimination'
-                          ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
-                          : 'bg-slate-800/50 text-slate-400 border border-slate-700/50 hover:border-slate-600'
+                          ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60'
+                          : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'
                       }`}
                     >
                       {isEnglish ? 'Single elimination' : '单败淘汰'}
@@ -725,14 +672,14 @@ export function ControlPanel({
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs text-slate-500">{isEnglish ? 'Match length' : '比赛局数'}</label>
+                  <label className="text-xs font-medium text-slate-300">{isEnglish ? 'Match length' : '比赛局数'}</label>
                   <div className="grid grid-cols-4 gap-2">
                     <button
                       onClick={() => handleDraftGameTypeChange('bo1')}
                       className={`py-2 rounded-lg text-xs font-medium transition-colors ${
                         draftGameType === 'bo1'
-                          ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
-                          : 'bg-slate-800/50 text-slate-400 border border-slate-700/50 hover:border-slate-600'
+                          ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60'
+                          : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'
                       }`}
                     >
                       BO1
@@ -741,8 +688,8 @@ export function ControlPanel({
                       onClick={() => handleDraftGameTypeChange('bo3')}
                       className={`py-2 rounded-lg text-xs font-medium transition-colors ${
                         draftGameType === 'bo3'
-                          ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
-                          : 'bg-slate-800/50 text-slate-400 border border-slate-700/50 hover:border-slate-600'
+                          ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60'
+                          : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'
                       }`}
                     >
                       BO3
@@ -751,8 +698,8 @@ export function ControlPanel({
                       onClick={() => handleDraftGameTypeChange('bo5')}
                       className={`py-2 rounded-lg text-xs font-medium transition-colors ${
                         draftGameType === 'bo5'
-                          ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
-                          : 'bg-slate-800/50 text-slate-400 border border-slate-700/50 hover:border-slate-600'
+                          ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60'
+                          : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'
                       }`}
                     >
                       BO5
@@ -761,8 +708,8 @@ export function ControlPanel({
                       onClick={() => handleDraftGameTypeChange('bo7')}
                       className={`py-2 rounded-lg text-xs font-medium transition-colors ${
                         draftGameType === 'bo7'
-                          ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
-                          : 'bg-slate-800/50 text-slate-400 border border-slate-700/50 hover:border-slate-600'
+                          ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60'
+                          : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'
                       }`}
                     >
                       BO7
@@ -771,13 +718,13 @@ export function ControlPanel({
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs text-slate-500">{t.setPlayerCount}</label>
+                  <label className="text-xs font-medium text-slate-300">{t.setPlayerCount}</label>
                   <div className="flex items-center gap-3">
                     <input
                       type="range" min="2" max="100"
                       value={draftPlayerCount}
                       onChange={e => setPlayerCountInput(e.target.value)}
-                      className="flex-1 accent-gold-500"
+                      className="min-w-0 flex-1 accent-slate-400"
                     />
                     <input
                       type="text" inputMode="numeric" pattern="[0-9]*"
@@ -802,20 +749,20 @@ export function ControlPanel({
                           setPlayerCountInput(String(Math.max(2, Math.min(100, num))));
                         }
                       }}
-                      className="w-14 px-2 py-1.5 bg-slate-800/50 border border-slate-700/50 rounded-lg text-center font-mono text-gold-400 font-bold text-sm focus:outline-none focus:border-gold-500/30"
+                      className="w-14 px-2 py-1.5 bg-slate-800/50 border border-slate-700/50 rounded-lg text-center tabular-nums text-slate-100 font-semibold text-sm focus:outline-none focus:border-slate-400"
                     />
                   </div>
                 </div>
 
                 {draftPairingType !== 'single_elimination' ? (
                   <div className="space-y-2">
-                    <label className="text-xs text-slate-500">{isEnglish ? 'Set rounds' : '设置轮次'}</label>
+                    <label className="text-xs font-medium text-slate-300">{isEnglish ? 'Set rounds' : '设置轮次'}</label>
                     <div className="flex items-center gap-3">
                       <input
                         type="range" min="1" max="20"
                         value={draftRounds}
                         onChange={e => setTotalRoundsInput(e.target.value)}
-                        className="flex-1 accent-gold-500"
+                        className="min-w-0 flex-1 accent-slate-400"
                       />
                       <input
                         type="text" inputMode="numeric" pattern="[0-9]*"
@@ -841,19 +788,19 @@ export function ControlPanel({
                             setTotalRoundsInput(String(Math.max(1, Math.min(20, num))));
                           }
                         }}
-                        className="w-14 px-2 py-1.5 bg-slate-800/50 border border-slate-700/50 rounded-lg text-center font-mono text-gold-400 font-bold text-sm focus:outline-none focus:border-gold-500/30 disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="w-14 px-2 py-1.5 bg-slate-800/50 border border-slate-700/50 rounded-lg text-center tabular-nums text-slate-100 font-semibold text-sm focus:outline-none focus:border-slate-400 disabled:opacity-30 disabled:cursor-not-allowed"
                       />
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <label className="text-xs text-slate-500">{isEnglish ? 'Rounds (auto-calculated)' : '轮次（自动计算）'}</label>
+                    <label className="text-xs font-medium text-slate-300">{isEnglish ? 'Rounds (auto-calculated)' : '轮次（自动计算）'}</label>
                     <div className="px-3 py-2 bg-slate-800/30 rounded-lg text-sm text-slate-400">
                       {isEnglish
                         ? `Total ${draftEffectiveRounds} rounds (auto-calculated from ${draftPlayerCount} players)`
                         : (
                           <>
-                            共 <span className="font-mono text-gold-400 font-bold">{draftEffectiveRounds}</span>
+                            共 <span className="tabular-nums text-slate-100 font-semibold">{draftEffectiveRounds}</span>
                             {' '}轮（根据 {draftPlayerCount} 人自动计算）
                           </>
                         )}
@@ -863,12 +810,12 @@ export function ControlPanel({
 
                 {draftPairingType === 'single_elimination' && (
                   <div className="space-y-2">
-                    <label className="text-xs text-slate-500">{isEnglish ? 'Match length per round' : '每轮比赛局数'}</label>
+                    <label className="text-xs font-medium text-slate-300">{isEnglish ? 'Match length per round' : '每轮比赛局数'}</label>
                     <div className="space-y-1.5">
                       {Array.from({ length: draftEffectiveRounds }, (_, i) => i + 1).map(round => (
                         <div key={round} className="flex items-center gap-2">
-                          <span className="text-xs text-slate-500 w-10">{isEnglish ? `Round ${round}` : `第${round}轮`}</span>
-                          <div className="flex-1 grid grid-cols-4 gap-1.5">
+                          <span className="w-12 shrink-0 text-xs text-slate-300">{isEnglish ? `Round ${round}` : `第${round}轮`}</span>
+                          <div className="min-w-0 flex-1 grid grid-cols-4 gap-1.5">
                             {(['bo1', 'bo3', 'bo5', 'bo7'] as GameType[]).map(gt => (
                               <button
                                 key={gt}
@@ -877,10 +824,10 @@ export function ControlPanel({
                                   next[round - 1] = gt;
                                   setDraftRoundGameTypes(next);
                                 }}
-                                className={`py-1 rounded text-[10px] font-medium transition-colors ${
+                                className={`py-1.5 rounded text-[11px] font-medium transition-colors ${
                                   normalizedDraftRoundGameTypes[round - 1] === gt
-                                    ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
-                                    : 'bg-slate-800/50 text-slate-400 border border-slate-700/50 hover:border-slate-600'
+                                    ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60'
+                                    : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'
                                 }`}
                               >
                                 {gt.toUpperCase()}
@@ -905,35 +852,51 @@ export function ControlPanel({
                   />
                 )}
 
-                <div className="grid grid-cols-2 gap-2 border-t border-slate-700/50 pt-3">
+                <div className="grid grid-cols-2 gap-2 border-t border-slate-700/40 pt-4">
                   <button
                     onClick={() => applyDraftConfiguration('current')}
-                    className="rounded-lg border border-gold-500/30 bg-gold-500/15 px-3 py-2 text-xs font-medium text-gold-400 transition-colors hover:bg-gold-500/25"
+                    className="rounded-lg bg-slate-700 px-3 py-2.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-600"
                   >
                     {isEnglish ? 'Apply to this group' : '适用于本小组'}
                   </button>
                   <button
                     onClick={() => applyDraftConfiguration('all')}
-                    className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-400 transition-colors hover:bg-emerald-500/25"
+                    className="rounded-lg bg-slate-800/60 px-3 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700"
                   >
                     {isEnglish ? 'Apply to all groups' : '适用于全部小组'}
                   </button>
                 </div>
               </div>
             )}
-          </div>
+          </section>
         )}
 
         {isSetup && (
-          <div
+          <section
+            id={setupLayout ? 'workspace-players' : undefined}
+            aria-labelledby={setupLayout ? 'workspace-players-heading' : undefined}
             data-testid="player-management-scroll"
-            className={setupLayout
-              ? 'min-w-0 overflow-x-auto overflow-y-visible p-4 sm:col-start-2 sm:row-start-1 sm:min-h-full sm:overflow-y-auto'
-              : ''}
+            className={setupLayout ? setupPanelClass('players') : undefined}
           >
+            {setupLayout && (
+              <h2 id="workspace-players-heading" className="workspace-panel-heading mb-4 flex items-center gap-2">
+                <Users aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />
+                {isEnglish ? 'Players' : '选手管理'}
+              </h2>
+            )}
             {stageBracketPreview}
             <PlayerManagerList />
-          </div>
+          </section>
+        )}
+
+        {setupLayout && (
+          <section id="workspace-data" aria-labelledby="workspace-data-heading" className={setupPanelClass('data')}>
+            <h2 id="workspace-data-heading" className="workspace-panel-heading mb-4 flex items-center gap-2">
+              <History aria-hidden="true" className="workspace-panel-icon size-5 shrink-0" />
+              {isEnglish ? 'Start preparation' : '开赛准备'}
+            </h2>
+            {competitionDataContent}
+          </section>
         )}
 
         {/* 比赛控制 */}
@@ -941,11 +904,11 @@ export function ControlPanel({
           <div className="space-y-3">
           {isInProgress && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+                <span className="font-semibold text-gold-400">
                   {isEnglish ? `Round ${currentGroup.currentRound}/${currentGroup.totalRounds}` : `第 ${currentGroup.currentRound}/${currentGroup.totalRounds} 轮`}
                 </span>
-                <span className="text-gold-400 font-semibold">
+                <span className="text-slate-100 font-semibold tabular-nums">
                   {currentGroup.matches.filter(m => m.round === currentGroup.currentRound && m.result !== 'pending').length} / {currentGroup.matches.filter(m => m.round === currentGroup.currentRound).length} {isEnglish ? 'matches complete' : '场完成'}
                 </span>
               </div>
@@ -953,11 +916,7 @@ export function ControlPanel({
               {roundUndoMode !== 'none' && (
                 <button
                   onClick={() => setShowUndoConfirm(true)}
-                  className={`w-full py-2 rounded-lg transition-colors text-xs flex items-center justify-center gap-2 border ${
-                    roundUndoMode === 'clear-results'
-                      ? 'border-orange-500/25 bg-orange-500/10 text-orange-400 hover:bg-orange-500/20'
-                      : 'border-rose-500/25 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-                  }`}
+                  className="flex min-h-9 w-full items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-rose-300 transition-colors hover:bg-rose-500/10"
                   title={roundUndoMode === 'clear-results'
                     ? (isEnglish
                         ? 'Clear this round results and keep the pairings for re-entry.'
@@ -970,7 +929,7 @@ export function ControlPanel({
                           ? 'No result has been entered in round one; return to the pre-start setup.'
                           : '第一轮尚未录入赛果，将返回开赛前设置。')}
                 >
-                  <Undo2 className="w-4 h-4" />
+                  <Undo2 aria-hidden="true" className="size-4 shrink-0" />
                   {roundUndoMode === 'clear-results'
                     ? (isEnglish
                         ? `Clear round ${currentGroup.currentRound} results`
@@ -984,7 +943,7 @@ export function ControlPanel({
               )}
 
               {!isCurrentRoundComplete && currentGroup.currentRound > 0 && (
-                <div className="text-center text-xs text-amber-400 bg-amber-500/10 rounded-lg py-2 px-3">
+                <div className="text-xs leading-relaxed text-slate-300 bg-slate-800/60 rounded-lg py-2.5 px-3">
                   <AlertTriangle className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
                   {isEnglish ? 'Please finish all matches in the current round first.' : '请先完成当前轮所有比赛'}
                 </div>
@@ -992,15 +951,15 @@ export function ControlPanel({
 
               {canConfirmFinish && (
                 <>
-                  <div className="text-center text-xs text-amber-300 bg-amber-500/10 rounded-lg py-2 px-3 leading-relaxed">
+                  <div className="text-xs text-slate-300 bg-slate-800/60 rounded-lg py-2.5 px-3 leading-relaxed">
                     <AlertTriangle className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
                     {t.finishReadyHint}
                   </div>
                   <button
                     onClick={() => setShowFinishConfirm(true)}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-gold-500/40 bg-gold-500/20 py-2 text-sm font-medium text-gold-400 transition-colors hover:bg-gold-500/30"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg min-h-10 bg-gold-400 px-3 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-gold-500"
                   >
-                    <ShieldCheck className="w-4 h-4" />
+                    <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
                     {t.confirmFinishNow}
                   </button>
                 </>
@@ -1015,17 +974,17 @@ export function ControlPanel({
 
           {isCompleted && (
             <div className="text-center py-3">
-              <Trophy className="w-6 h-6 text-gold-400 mx-auto mb-1.5" />
-              <p className="text-gold-400 font-semibold text-sm">{t.matchEnded}</p>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <Trophy className="w-6 h-6 workspace-panel-icon mx-auto mb-1.5" />
+              <p className="text-slate-100 font-semibold text-sm">{t.matchEnded}</p>
+              <p className="text-xs text-slate-400 mt-0.5">
                 {formatText(t.matchEndedRounds, { rounds: currentGroup.totalRounds })}
               </p>
               <p className="mt-2 text-xs text-slate-400 leading-relaxed">{t.undoFinishHint}</p>
               <button
                 onClick={() => undoGroupFinish()}
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-orange-500/25 bg-orange-500/10 py-2 text-xs font-medium text-orange-400 transition-colors hover:bg-orange-500/20"
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg min-h-9 py-2 text-xs font-medium text-rose-300 transition-colors hover:bg-rose-500/10"
               >
-                <Undo2 className="w-4 h-4" />
+                <Undo2 aria-hidden="true" className="size-4 shrink-0" />
                 {t.undoFinishTournament}
               </button>
               {currentGroup.pairingType === 'swiss' && <PlayoffPanel key={currentGroup.id} />}
@@ -1036,28 +995,27 @@ export function ControlPanel({
           </div>
         )}
       </div>
-      </div>
 
-      {/* 底部固定操作区：开赛、录分、导入结果和生成下一轮始终可见 */}
+      {/* 比赛操作：录分、导入结果和生成下一轮 */}
       {(
         (currentGroupHasRound && !isCompleted)
         || (isInProgress && isCurrentRoundComplete && currentGroup.currentRound < currentGroup.totalRounds)
       ) && (
-        <div className="shrink-0 space-y-2 border-t border-slate-700/50 bg-slate-800/60 p-3">
+        <div className="space-y-2 px-4 pb-4">
           {currentGroupHasRound && !isCompleted && (
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setShowQuickScore(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/15 py-2.5 text-sm font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25"
+                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
               >
-                <Swords className="w-4 h-4" />
+                <Swords aria-hidden="true" className="size-4 shrink-0" />
                 {isEnglish ? 'Quick score entry' : '快速录分'}
               </button>
               <button
                 onClick={() => setShowResultImport(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/15 py-2.5 text-sm font-medium text-sky-300 transition-colors hover:bg-sky-500/25"
+                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
               >
-                <FileUp className="w-4 h-4" />
+                <FileUp aria-hidden="true" className="size-4 shrink-0" />
                 {isEnglish ? 'Import results' : '导入赛果'}
               </button>
             </div>
@@ -1067,9 +1025,9 @@ export function ControlPanel({
             <>
               <button
                 onClick={onShowConfirm}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-gold-500/40 bg-gold-500/20 py-2.5 text-sm font-medium text-gold-400 transition-colors hover:bg-gold-500/30"
+                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-gold-400 px-3 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-gold-500"
               >
-                <Play className="w-4 h-4" />
+                <Play aria-hidden="true" className="size-4 shrink-0" />
                 {t.generateNextRound}
               </button>
               {startScopeGroups.length > 1 && startScopeGroups.some(group => {
@@ -1080,9 +1038,9 @@ export function ControlPanel({
               }) && (
                 <button
                   onClick={() => { onShowConfirmAll?.(); }}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/15 py-2 text-sm font-medium text-emerald-400 transition-colors hover:bg-emerald-500/25"
+                  className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
                 >
-                  <Play className="w-4 h-4" />
+                  <Play aria-hidden="true" className="size-4 shrink-0" />
                   {t.allGroupsNextRound}
                 </button>
               )}
@@ -1178,15 +1136,15 @@ export function ControlPanel({
         }}
       >
         <div className="space-y-3 pb-2">
-          <div className="rounded-lg border border-slate-700/60 bg-slate-900/45 p-3">
-            <div className="text-[10px] uppercase tracking-wide text-slate-500">
+          <div className="rounded-lg bg-slate-900/30 p-3">
+            <div className="text-[11px] uppercase tracking-wide text-slate-400">
               {isEnglish ? 'Tournament' : '赛事名称'}
             </div>
             <div className="mt-1 text-sm font-medium text-slate-100">{competition.name}</div>
           </div>
 
           <div className="space-y-2">
-            <div className="rounded-lg border border-slate-700/50 bg-slate-800/50 px-3 py-2 text-[11px] text-slate-400">
+            <div className="rounded-lg bg-slate-800/50 px-3 py-2 text-xs text-slate-400">
               {isEnglish
                 ? `${startScopeGroups.length} groups in this stage, ${startableGroupCount} ready to start together.`
                 : `本赛段共 ${startScopeGroups.length} 个小组，其中 ${startableGroupCount} 个将同时开始比赛。`}

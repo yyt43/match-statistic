@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTournamentStore } from './useTournamentStore';
-import { flushStorage, saveCompetition } from '../utils/storage/storage';
+import { flushStorage, loadCompetition, STORAGE_KEY } from '../utils/storage/storage';
 import { resolveRemoteSaveDecision } from '../utils/storage/storageSync';
 
 function stubLocalStorage(): Map<string, string> {
@@ -22,6 +22,22 @@ function stubLocalStorage(): Map<string, string> {
   vi.stubGlobal('localStorage', storage);
   return data;
 }
+
+it('does not overwrite an unreadable save with the initial placeholder', async () => {
+  const data = stubLocalStorage();
+  data.set(STORAGE_KEY, 'unreadable save');
+  try {
+    const store = useTournamentStore.getState();
+    const loading = store.loadSavedCompetition();
+    expect(store.saveCurrentCompetition()).toBe(false);
+    expect(await loading).toBe(false);
+    expect(store.saveCurrentCompetition()).toBe(false);
+    await flushStorage();
+    expect(data.get(STORAGE_KEY)).toBe('unreadable save');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('dirty since last persist', () => {
   beforeEach(async () => {
@@ -72,13 +88,48 @@ describe('dirty since last persist', () => {
     expect(useTournamentStore.getState().dirtySinceLastPersist).toBe(false);
   });
 
+  it('does not queue a manual save in a read-only tab', async () => {
+    const store = useTournamentStore.getState();
+    store.setReadOnly(true);
+    const spy = vi.spyOn(localStorage, 'setItem');
+    try {
+      expect(store.saveCurrentCompetition()).toBe(false);
+      await flushStorage();
+      expect(spy).not.toHaveBeenCalled();
+      expect(useTournamentStore.getState().dirtySinceLastPersist).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('keeps the dirty flag until an explicit overwrite is persisted', async () => {
     const store = useTournamentStore.getState();
-    store.markUnsavedChanges();
+    store.saveCurrentCompetition();
     expect(useTournamentStore.getState().dirtySinceLastPersist).toBe(true);
-
-    saveCompetition(useTournamentStore.getState().competition);
     await flushStorage();
+    expect(useTournamentStore.getState().dirtySinceLastPersist).toBe(false);
+  });
+
+  it('keeps a newer failed edit dirty after a manual save succeeds, then clears it on retry', async () => {
+    const store = useTournamentStore.getState();
+    const setItem = localStorage.setItem;
+    store.saveCurrentCompetition();
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === STORAGE_KEY) throw new Error('QuotaExceededError');
+      setItem(key, value);
+    });
+    try {
+      store.updateCompetitionName('Unsaved edit');
+      await flushStorage();
+      expect((await loadCompetition())?.name).toBe('Dirty test');
+      expect(useTournamentStore.getState().competition.name).toBe('Unsaved edit');
+      expect(useTournamentStore.getState().dirtySinceLastPersist).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    store.saveCurrentCompetition();
+    await flushStorage();
+    expect((await loadCompetition())?.name).toBe('Unsaved edit');
     expect(useTournamentStore.getState().dirtySinceLastPersist).toBe(false);
   });
 

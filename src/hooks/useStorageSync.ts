@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTournamentStore } from '../store/useTournamentStore';
-import { getLastSavedAt, saveCompetition } from '../utils/storage/storage';
+import { getLastSavedAt } from '../utils/storage/storage';
 import {
   resolveRemoteSaveDecision,
   subscribeCompetitionSaved,
@@ -72,8 +72,7 @@ export function useStorageSync() {
     // 明确用本页状态覆盖其他标签页的版本；撤销历史保持不变。
     // 写入期间保持脏标记，避免持久化落地前又被自动重载覆盖。
     const state = useTournamentStore.getState();
-    state.markUnsavedChanges();
-    saveCompetition(state.competition);
+    if (!state.saveCurrentCompetition()) return;
     void logAudit('conflict-resolve', 'Kept this tab version', { choice: 'this-tab' });
     setConflict(null);
   }, []);

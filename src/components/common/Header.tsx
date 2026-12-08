@@ -1,10 +1,19 @@
-import { Trophy, Swords, Medal, Redo2, Undo2 } from 'lucide-react';
+import { FlaskConical, HelpCircle, Languages, Redo2, Trophy, Undo2 } from 'lucide-react';
 import { useTournamentStore, useCurrentGroup } from '../../store/useTournamentStore';
 import { useLanguagePreference } from '../../i18n/context';
 import { formatText } from '../../i18n/data';
 import { getOrderedStages, getStageGroups } from '../../utils/multiStage';
 
-export function Header({ lastSavedAt }: { lastSavedAt?: string | null }) {
+const toolButton = 'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-35 aria-pressed:bg-slate-800 aria-pressed:text-gold-300';
+
+interface HeaderProps {
+  lastSavedAt?: string | null;
+  testMode: boolean;
+  onShowHelp: () => void;
+  onToggleTestMode: () => void;
+}
+
+export function Header({ lastSavedAt, testMode, onShowHelp, onToggleTestMode }: HeaderProps) {
   const currentGroup = useCurrentGroup();
   const competition = useTournamentStore(state => state.competition);
   const canUndo = useTournamentStore(state => state.historyPast.length > 0);
@@ -12,7 +21,9 @@ export function Header({ lastSavedAt }: { lastSavedAt?: string | null }) {
   const isReadOnly = useTournamentStore(state => state.isReadOnly);
   const undo = useTournamentStore(state => state.undo);
   const redo = useTournamentStore(state => state.redo);
-  const { language, t } = useLanguagePreference();
+  const { language, setLanguage, t } = useLanguagePreference();
+  const isEnglish = language === 'en';
+  const languageLabel = isEnglish ? 'Switch to Chinese' : 'Switch to English';
   // 概览统计只算当前赛段：单阶段赛事没有赛段，等同整场。
   const stages = getOrderedStages(competition);
   const currentStage = stages.find(stage => stage.groupIds.includes(currentGroup.id));
@@ -37,106 +48,80 @@ export function Header({ lastSavedAt }: { lastSavedAt?: string | null }) {
   }[currentGroup.status];
 
   const statusColor = {
-    setup: 'bg-slate-500/20 text-slate-300 border-slate-500/30',
-    in_progress: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
-    completed: 'bg-gold-500/20 text-gold-400 border-gold-500/30',
+    setup: 'bg-slate-800 text-slate-300',
+    in_progress: 'bg-emerald-500/10 text-emerald-300',
+    completed: 'bg-slate-800 text-slate-200',
   }[currentGroup.status];
 
-  return (
-    <header className="relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-b from-indigo-900/50 to-transparent" />
-      <div className="absolute top-0 left-1/4 w-96 h-96 bg-gold-500/10 rounded-full blur-3xl" />
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-indigo-700/20 rounded-full blur-3xl" />
-      
-      <div className="relative px-4 py-5 sm:px-6 sm:py-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-              <div className="relative">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-lg shadow-gold-500/30">
-                  <Trophy className="w-7 h-7 text-indigo-900" />
-                </div>
-                <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-indigo-900 flex items-center justify-center">
-                  <Swords className="w-3 h-3 text-white" />
-                </div>
-              </div>
-              
-              <div>
-                <h1 className="font-display text-xl font-bold gold-gradient tracking-wider sm:text-2xl md:text-3xl">
-                  {titleText}
-                </h1>
-                <div className="mt-1 flex flex-wrap items-center gap-2 sm:gap-3">
-                  <span className={`text-xs px-2.5 py-0.5 rounded-full border ${statusColor}`}>
-                    {statusText}
-                  </span>
-                  {currentGroup.currentRound > 0 && (
-                    <span className="text-sm text-slate-400 flex items-center gap-1.5">
-                      <Medal className="w-4 h-4 text-gold-400" />
-                      {formatText(t.roundN, { round: `${currentGroup.currentRound} / ${currentGroup.totalRounds}` })}
-                    </span>
-                  )}
-                  {savedTime && (
-                    <span className="text-xs text-slate-500">
-                      {formatText(t.lastSaved, { time: savedTime })}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
+  const stats = isSetup
+    ? [
+        { label: t.players, value: currentGroup.players.length },
+        { label: t.totalPlayersLabel, value: totalPlayers },
+        { label: t.groupCountLabel, value: stageGroups.length },
+      ]
+    : [
+        { label: t.players, value: currentGroup.players.length },
+        { label: t.completedMatches, value: currentGroup.matches.filter(match => match.result !== 'pending').length },
+      ];
 
-            <div className="flex flex-wrap items-center justify-start gap-2 sm:gap-4 md:justify-end">
-              <div className="glass-panel flex items-center gap-1 rounded-xl p-1">
-                <button
-                  type="button"
-                  onClick={() => { undo(); }}
-                  disabled={!canUndo || isReadOnly}
-                  className="rounded-lg p-2 text-slate-300 transition-colors hover:bg-slate-700/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-                  title={t.undoAction}
-                  aria-label={t.undoAction}
-                >
-                  <Undo2 className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { redo(); }}
-                  disabled={!canRedo || isReadOnly}
-                  className="rounded-lg p-2 text-slate-300 transition-colors hover:bg-slate-700/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-                  title={t.redoAction}
-                  aria-label={t.redoAction}
-                >
-                  <Redo2 className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="glass-panel rounded-xl px-3 py-2 text-center sm:px-4 sm:py-2.5">
-                <div className="text-xl font-bold font-mono text-gold-400 sm:text-2xl">
-                  {currentGroup.players.length}
-                </div>
-                <div className="text-xs text-slate-400">{t.players}</div>
-              </div>
-              <div className="glass-panel rounded-xl px-3 py-2 text-center sm:px-4 sm:py-2.5">
-                <div className="text-xl font-bold font-mono text-emerald-400 sm:text-2xl">
-                  {isSetup
-                    ? totalPlayers
-                    : currentGroup.matches.filter(m => m.result !== 'pending').length}
-                </div>
-                <div className="text-xs text-slate-400">
-                  {isSetup ? t.totalPlayersLabel : t.completedMatches}
-                </div>
-              </div>
-              {isSetup && (
-                <div className="glass-panel rounded-xl px-3 py-2 text-center sm:px-4 sm:py-2.5">
-                  <div className="text-xl font-bold font-mono text-sky-400 sm:text-2xl">
-                    {stageGroups.length}
-                  </div>
-                  <div className="text-xs text-slate-400">{t.groupCountLabel}</div>
-                </div>
+  return (
+    <header className="border-b border-slate-800/80 bg-[#101927]">
+      <div className="mx-auto grid w-full min-w-0 max-w-7xl items-center gap-3 px-3 py-3 sm:px-6 sm:py-4 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="flex min-w-0 items-center gap-3 lg:row-span-2">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-300 sm:size-12">
+            <Trophy aria-hidden="true" className="size-5 sm:size-6" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg font-semibold leading-tight text-slate-50 sm:text-2xl" title={titleText}>
+              {titleText}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className={'rounded-md px-2 py-0.5 font-medium ' + statusColor}>
+                {statusText}
+              </span>
+              {isStarted && (
+                <span className="whitespace-nowrap font-medium tabular-nums text-gold-300">
+                  {formatText(t.roundN, { round: currentGroup.currentRound + ' / ' + currentGroup.totalRounds })}
+                </span>
               )}
+              {savedTime && <span className="whitespace-nowrap text-slate-400">{formatText(t.lastSaved, { time: savedTime })}</span>}
             </div>
           </div>
         </div>
+
+        <div className="order-3 flex flex-wrap items-center justify-between gap-1 lg:order-none lg:justify-end">
+          <div className="flex shrink-0 items-center gap-1" role="group" aria-label={isEnglish ? 'Edit history' : '编辑历史'}>
+            <button type="button" onClick={() => { undo(); }} disabled={!canUndo || isReadOnly} className={toolButton} title={t.undoAction} aria-label={t.undoAction}>
+              <Undo2 aria-hidden="true" className="size-4" />
+            </button>
+            <button type="button" onClick={() => { redo(); }} disabled={!canRedo || isReadOnly} className={toolButton} title={t.redoAction} aria-label={t.redoAction}>
+              <Redo2 aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+          <div className="flex shrink-0 items-center gap-1 border-l border-slate-700/60 pl-1">
+            <button type="button" onClick={() => setLanguage(isEnglish ? 'zh' : 'en')} className={toolButton} title={languageLabel} aria-label={languageLabel}>
+              <Languages aria-hidden="true" className="size-4" />{t.swapLanguage}
+            </button>
+            <button type="button" onClick={onShowHelp} className={toolButton} title={t.help} aria-label={t.help}>
+              <HelpCircle aria-hidden="true" className="size-4" />
+              <span className="hidden sm:inline">{t.help}</span>
+            </button>
+            <button type="button" onClick={onToggleTestMode} className={toolButton} title={testMode ? t.testModeOn : t.testModeOff} aria-pressed={testMode} aria-label={isEnglish ? 'Test mode' : '测试模式'}>
+              <FlaskConical aria-hidden="true" className="size-4" />
+              <span className="hidden sm:inline">{isEnglish ? 'Test mode' : '测试模式'}</span>
+            </button>
+          </div>
+        </div>
+
+        <dl className={'grid divide-x divide-slate-700/50 border-t border-slate-800/80 pt-2 lg:justify-self-end lg:border-0 lg:pt-0 ' + (isSetup ? 'grid-cols-3' : 'grid-cols-2')}>
+          {stats.map(({ label, value }) => (
+            <div key={label} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 first:pl-0 sm:px-4 lg:whitespace-nowrap">
+              <dt className="text-xs text-slate-400">{label}</dt>
+              <dd className="text-sm font-semibold tabular-nums text-slate-100">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
-      
-      <div className="h-px bg-gradient-to-r from-transparent via-gold-500/30 to-transparent" />
     </header>
   );
 }

@@ -603,7 +603,7 @@ export function QuickScoreModal({ isOpen, onClose }: QuickScoreModalProps) {
             <div className="py-16 text-center">
               <Swords className="mx-auto mb-3 h-10 w-10 text-slate-500" />
               <div className="text-base font-semibold text-white">
-                {isEnglish ? 'No active rounds' : '暂无进行中的轮次'}
+                {isEnglish ? 'No active rounds' : '暂无数据'}
               </div>
               <div className="mt-1 text-xs text-slate-500">
                 {isEnglish ? 'Start at least one group before entering scores.' : '请先启动至少一个小组。'}

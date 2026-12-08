@@ -30,24 +30,24 @@ const server = spawn(process.execPath, [
   '--strictPort',
 ], {
   cwd: root,
-  stdio: 'ignore',
+  stdio: 'inherit',
 });
 
 let browser;
 try {
-  await waitFor(() => fetch(appUrl, { signal: AbortSignal.timeout(1000) }), 15000);
+  await waitFor(() => fetch(appUrl, { signal: AbortSignal.timeout(1000) }), 45000);
   browser = await chromium.launch({
     executablePath: browserPath,
     headless: true,
-    args: ['--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage'],
+    args: ['--disable-gpu', '--disable-gpu-compositing', '--disable-software-rasterizer', '--no-sandbox', '--disable-dev-shm-usage'],
   });
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.addInitScript(() => localStorage.setItem('tournament-onboarding-v1', '1'));
 
-  await page.goto(appUrl, { waitUntil: 'networkidle' });
+  await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
 
   const controlled = await page.evaluate(() => Boolean(navigator.serviceWorker.controller));
   if (!controlled) throw new Error('Service Worker did not take control of the page.');
