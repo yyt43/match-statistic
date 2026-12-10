@@ -99,7 +99,18 @@ export function restoreBackupImportError(payload: BackupImportErrorPayload): Bac
   return new BackupImportError(payload.code, payload.message, payload.detail);
 }
 
+export type BackupImportNotice = 'rank-pairs-fill-policy-defaulted-to-advance';
+
+export interface PreparedCompetitionImport {
+  competition: TournamentCompetition;
+  notices: BackupImportNotice[];
+}
+
 export function prepareImportedCompetitionText(text: string): TournamentCompetition {
+  return prepareImportedCompetitionTextWithNotices(text).competition;
+}
+
+export function prepareImportedCompetitionTextWithNotices(text: string): PreparedCompetitionImport {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -110,7 +121,7 @@ export function prepareImportedCompetitionText(text: string): TournamentCompetit
       error instanceof Error ? error.message : undefined
     );
   }
-  return prepareImportedCompetition(parsed);
+  return prepareImportedCompetitionWithNotices(parsed);
 }
 
 /**
@@ -121,6 +132,10 @@ export function prepareImportedCompetitionText(text: string): TournamentCompetit
  * 3. 旧版直接导出的裸 competition 对象 { groups, ... }
  */
 export function prepareImportedCompetition(value: unknown): TournamentCompetition {
+  return prepareImportedCompetitionWithNotices(value).competition;
+}
+
+export function prepareImportedCompetitionWithNotices(value: unknown): PreparedCompetitionImport {
   const extracted = extractCompetition(value);
   if (extracted.version > CURRENT_STORAGE_VERSION) {
     throw new BackupImportError(
@@ -130,6 +145,9 @@ export function prepareImportedCompetition(value: unknown): TournamentCompetitio
     );
   }
 
+  const missingRankPairPolicyStages = extracted.version < CURRENT_STORAGE_VERSION
+    ? getMissingRankPairPolicyStageIndexes(extracted.data)
+    : [];
   const migrated = migrateCompetitionData(
     extracted.data as unknown as TournamentCompetition,
     extracted.version
@@ -146,7 +164,26 @@ export function prepareImportedCompetition(value: unknown): TournamentCompetitio
       validation.message
     );
   }
-  return validation.data;
+  const stages = validation.data.stages ?? [];
+  const defaultedFillPolicy = missingRankPairPolicyStages.some(index =>
+    stages[index]?.seating?.fillPolicy === 'advance'
+  );
+  return {
+    competition: validation.data,
+    notices: defaultedFillPolicy ? ['rank-pairs-fill-policy-defaulted-to-advance'] : [],
+  };
+}
+
+function getMissingRankPairPolicyStageIndexes(data: unknown): number[] {
+  const record = asRecord(data);
+  if (!record || !Array.isArray(record.stages)) return [];
+  return record.stages.flatMap((stage: unknown, index: number) => {
+    const stageRecord = asRecord(stage);
+    const seating = stageRecord ? asRecord(stageRecord.seating) : null;
+    if (!seating) return [];
+    const rankPaired = seating.sameGroup === 'rankPairs' || seating.mode === 'rankPairs';
+    return rankPaired && !seating.fillPolicy ? [index] : [];
+  });
 }
 
 interface ExtractedCompetition {

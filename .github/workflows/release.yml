@@ -19,9 +19,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # 先同步再校验：release:sync 把 README 徽章/版本号对齐 package.json，release:check 再验证一致性（反了会让 --check 在未同步时直接失败）。
-      - run: npm run release:sync
-      - run: npm run release:check
+      - run: npm run release:check -- --tag "$GITHUB_REF_NAME"
       - run: npm audit --omit=dev --audit-level=high
       - name: Report full dependency audit
         run: npm audit --audit-level=high

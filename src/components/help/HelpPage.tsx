@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
 import { KeyboardShortcutsHelp } from '../keyboard/KeyboardShortcutsHelp';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useLanguagePreference } from '../../i18n/context';
@@ -31,7 +30,6 @@ export function HelpPage({ isOpen, onClose }: HelpPageProps) {
   const { language, t } = useLanguagePreference();
   const copy = helpContent[language];
   const isEnglish = language === 'en';
-  const { pathname } = useLocation();
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(isOpen, dialogRef);
 
@@ -75,9 +73,6 @@ export function HelpPage({ isOpen, onClose }: HelpPageProps) {
             {copy.shortcuts}
           </h2>
           <KeyboardShortcutsHelp copy={copy} />
-          <Link className="mt-4 inline-flex min-h-11 items-center text-sm text-gold-300 underline" to="/shortcuts" state={{ returnPath: pathname }} onClick={onClose}>
-            {isEnglish ? 'Open the keyboard shortcuts page' : '打开快捷键页面'}
-          </Link>
         </section>
 
         <section className="mb-10">

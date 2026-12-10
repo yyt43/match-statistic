@@ -85,3 +85,12 @@ npm run build
 npm run smoke
 ```
 
+## v0.7.6 源码审查摘要
+
+本次在 v0.7.5 主分支提交 `46af0b1` 的基础上复核入口、导入、落位和晋级。上文的检查结果对应历史版本 v0.7.1。
+
+- 首页可继续本地赛事、新建单阶段或多阶段赛事、导入 JSON 存档。多阶段设置支持空白搭建、可编辑的诗意杯 S3 和共鸣杯预设、规则检查及流程图。 [入口页](../src/pages/EntryPage.tsx) · [多阶段设置页](../src/pages/MultiStageSetup.tsx)
+- 赛前在赛事工作区的「开赛准备」导入选手信息表、下载模板、补齐缺失编号和校验档案；「选手」区用于查看和编辑名单。 [工作区控件](../src/components/competition/ControlPanel.tsx) · [档案面板](../src/components/players/RosterProfilePanel.tsx)
+- 赛段各组确认结束后才可计算晋级；确认预览才写入下游。接收赛段可按来源小组及名次指定固定签位，并对组内名次配对中未配成对的选手选择轮空或直进下一赛段。旧版备份缺少该策略且迁移为直接晋级时，导入确认/完成提示会说明处理结果。 [晋级面板](../src/components/competition/StageAdvancementPanel.tsx) · [晋级逻辑](../src/utils/advancement.ts) · [落位数据类型](../src/types/index.ts) · [备份导入](../src/utils/import/competitionBackup.ts)
+- 固定签位当前使用来源小组与名次，`AdvanceSelector.take` 为跨组总上限。内置预设由设置页调用独立工厂，帮助案例单独维护。对局结果引用、每来源上限和模板包注册表仍是路线图事项。 [落位数据类型](../src/types/index.ts) · [预设工厂](../src/utils/multiStage.ts) · [帮助内容](../src/components/help/helpContent.tsx) · [路线图](ROADMAP.md)
+

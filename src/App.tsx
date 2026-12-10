@@ -10,7 +10,6 @@ import { ToastContainer } from "@/components/common/toast";
 const EntryPage = lazy(() => import("@/pages/EntryPage"));
 const MultiStageSetup = lazy(() => import("@/pages/MultiStageSetup"));
 const Home = lazy(() => import("@/pages/Home"));
-const ShortcutsPage = lazy(() => import("@/pages/ShortcutsPage").then(module => ({ default: module.ShortcutsPage })));
 
 function AppNotices() {
   const workspace = useMatch('/workspace');
@@ -35,7 +34,6 @@ export default function App() {
               <Route path="/" element={<EntryPage />} />
               <Route path="/multi-stage" element={<MultiStageSetup />} />
               <Route path="/workspace" element={<Home />} />
-              <Route path="/shortcuts" element={<ShortcutsPage />} />
             </Routes>
           </Suspense>
         </Router>

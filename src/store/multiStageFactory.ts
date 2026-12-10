@@ -134,6 +134,7 @@ export function createMultiStageCompetition(
         ? {
             mode: normalizedSeating.mode,
             sameGroup: normalizedSeating.sameGroup,
+            fillPolicy: normalizedSeating.fillPolicy,
             pairs: normalizedSeating.pairs?.map(pair => [...pair] as [number, number]),
             slots: normalizedSeating.slots?.map(slot => ({ ...slot })),
           }

@@ -14,7 +14,14 @@ import {
   isStageResultLocked,
   revertStageAdvancement,
 } from './advancement';
-import { swapEliminationBracketSlots } from './elimination';
+import { createEliminationFirstRoundMatches, swapEliminationBracketSlots } from './elimination';
+import {
+  prepareImportedCompetitionTextWithNotices,
+  prepareImportedCompetitionWithNotices,
+  serializeCompetitionBackup,
+} from './import/competitionBackup';
+import { createAdvancementActions } from '../store/actions/advancementActions';
+import { useTournamentStore } from '../store/useTournamentStore';
 import { buildRankedGroup } from '../store/competitionState';
 import { validateRoster } from './playerProfiles';
 import { validateCompetitionData } from './schema';
@@ -562,6 +569,72 @@ describe('stage advancement', () => {
     const breakoutGroup = updated.groups.find(group => group.stageId === 'stage-breakout')!;
     expect(breakoutGroup.players).toHaveLength(12);
     expect(breakoutGroup.eliminationBracket?.slots.filter(Boolean)).toHaveLength(12);
+  });
+
+  it('replays a synthetic v8 backup through both advancement confirmations and fixed playoff seats', () => {
+    const legacy = finishGroupStage(buildCompetition([
+      { id: 'top-two', fromRank: 1, toRank: 2, targetStageId: 'stage-playoff' },
+      { id: 'breakout-4-1', fromRank: 3, toRank: 6, minWins: 4, maxWins: 4, targetStageId: 'stage-breakout' },
+    ]));
+    const legacyBreakout = legacy.stages!.find(stage => stage.id === 'stage-breakout')!;
+    delete legacyBreakout.seating!.fillPolicy;
+    const importResult = prepareImportedCompetitionWithNotices({ version: 8, data: legacy });
+    const imported = importResult.competition;
+    expect(importResult.notices).toEqual(['rank-pairs-fill-policy-defaulted-to-advance']);
+    const explicitBye = JSON.parse(JSON.stringify(legacy)) as TournamentCompetition;
+    explicitBye.stages!.find(stage => stage.id === 'stage-breakout')!.seating!.fillPolicy = 'bye';
+    const byeImport = prepareImportedCompetitionWithNotices({ version: 8, data: explicitBye });
+    expect(byeImport.notices).toEqual([]);
+    expect(byeImport.competition.stages!.find(stage => stage.id === 'stage-breakout')!.seating!.fillPolicy).toBe('bye');
+    const [qualifyingStage, breakoutStage, playoffStage] = getOrderedStages(imported);
+    expect(breakoutStage.seating?.fillPolicy).toBe('advance');
+
+    const qualifying = computeStageAdvancement(imported, qualifyingStage.id);
+    expect(qualifying.errors).toEqual([]);
+    const directEntrants = qualifying.seats.filter(seat => seat.targetStageId === playoffStage.id);
+    expect(directEntrants.map(seat => seat.finalRank).sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]);
+    const confirmed = confirmStageAdvancement(imported, qualifying);
+    const [breakout] = getStageGroups(confirmed, breakoutStage);
+    const [partialPlayoff] = getStageGroups(confirmed, playoffStage);
+    expect(breakout.players).toHaveLength(8);
+    expect(partialPlayoff.players).toHaveLength(12);
+    expect(getUnconfirmedUpstreamStageIds(confirmed, playoffStage.id)).toEqual([breakoutStage.id]);
+
+    const results = createEliminationFirstRoundMatches(breakout, breakout.eliminationBracket!).map(match => ({
+      ...match, result: 'player2' as const, player1Games: 0, player2Games: 2,
+    }));
+    expect(results).toHaveLength(4);
+    expect(results.every(match => !match.isBye)).toBe(true);
+    const played = {
+      ...confirmed,
+      groups: confirmed.groups.map(group => group.id === breakout.id
+        ? { ...group, status: 'completed' as const, currentRound: 1, matches: results }
+        : group),
+    };
+    const { competition: replayed, notices } = prepareImportedCompetitionTextWithNotices(serializeCompetitionBackup(played));
+    expect(notices).toEqual([]);
+    expect(confirmStageAdvancement(replayed, qualifying)).toBe(replayed);
+    const actions = createAdvancementActions(
+      () => { throw new Error('Locked advancement must not change state'); },
+      () => ({ ...useTournamentStore.getInitialState(), competition: replayed })
+    );
+    expect(actions.revertStageAdvancement(qualifyingStage.id)).toBe(false);
+
+    const preview = computeStageAdvancement(replayed, breakoutStage.id);
+    expect(preview.errors).toEqual([]);
+    expect(preview.seats.map(seat => seat.playerId).sort()).toEqual(results.map(match => match.player2Id).sort());
+    const final = confirmStageAdvancement(replayed, preview);
+    const [playoff] = getStageGroups(final, playoffStage);
+    const records = final.stageAdvancements ?? [];
+    expect(records.map(record => record.sourceStageId)).toEqual([qualifyingStage.id, breakoutStage.id]);
+    const seats = records.flatMap(record => record.seats).filter(seat => seat.targetStageId === playoffStage.id);
+    expect(seats).toHaveLength(16);
+    expect(new Set(seats.map(seat => seat.participantCode)).size).toBe(16);
+    const entrants = playoff.eliminationBracket!.slots.map(id => playoff.players.find(player => player.id === id)?.participantCode);
+    expect(entrants).toEqual([
+      'A01', 'B05', 'C02', 'D03', 'B01', 'C05', 'D02', 'A03',
+      'C01', 'D05', 'A02', 'B03', 'D01', 'A05', 'B02', 'C03',
+    ]);
   });
 
   it('assigns each rank to only one downstream stage when rules overlap', () => {

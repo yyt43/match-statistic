@@ -21,6 +21,7 @@ describe('multi-stage factory', () => {
     expect(stages.map(stage => stage.name)).toEqual(['小组赛', '突围赛', '淘汰赛']);
     expect(stages.map(stage => stage.locked)).toEqual([true, true, true]);
     expect(stages[1].sourceStageIds).toEqual(['s3-group']);
+    expect(stages[1].seating?.fillPolicy).toBe('advance');
     expect(stages[2].sourceStageIds).toEqual(['s3-group', 's3-breakout']);
 
     const groupStage = getStageGroups(competition, stages[0]);

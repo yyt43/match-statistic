@@ -676,12 +676,18 @@ export default function MultiStageSetup() {
       : sameGroupMode === 'rankPairs'
         ? (isEnglish ? 'pair by rank' : '组内按名次配对')
         : null;
+    const fillPolicyLabel = sameGroupMode === 'rankPairs'
+      ? getFillPolicy(seating) === 'advance'
+        ? (isEnglish ? 'unpaired players advance' : '配不成对直接晋级')
+        : (isEnglish ? 'unpaired players take a bye' : '配不成对本赛段轮空')
+      : null;
     return (
       <div className="flex flex-wrap items-center gap-x-2 text-sm text-slate-400">
         <span>
           {isEnglish ? 'Arrangement: ' : '落位：'}
           {modeLabel}
           {sameGroupLabel ? ` · ${sameGroupLabel}` : ''}
+          {fillPolicyLabel ? ` · ${fillPolicyLabel}` : ''}
         </span>
         <button
           type="button"
