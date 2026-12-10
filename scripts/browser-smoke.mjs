@@ -278,11 +278,13 @@ try {
   const help = page.getByRole('dialog').filter({ has: page.locator('a[href="mailto:2845850691@qq.com"]') });
   await help.waitFor();
   assert.match(await help.locator('a[href="mailto:2845850691@qq.com"]').innerText(), /Developer email/);
-  await help.getByRole('link', { name: 'Open the keyboard shortcuts page' }).click();
-  await page.getByRole('heading', { name: 'Keyboard shortcuts' }).waitFor();
-  await page.getByText('Ctrl/Cmd + Shift + S', { exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Back', exact: true }).click();
-  await page.waitForURL('**/#/workspace');
+  await help.getByRole('heading', { name: 'Keyboard shortcuts' }).waitFor();
+  await help.getByText('Ctrl/Cmd + Shift + S', { exact: true }).waitFor();
+  await help.getByText('Quick score entry dialog (only while open)').waitFor();
+  assert.equal(await help.locator('a[href$="/shortcuts"]').count(), 0);
+  await page.keyboard.press('Escape');
+  await help.waitFor({ state: 'hidden' });
+  assert.equal(new URL(page.url()).hash, '#/workspace');
   await page.getByTitle('Switch to Chinese').click();
   await workspacePanel(page, 'matches').getByRole('heading', { name: '第 1 轮对阵表', exact: true }).waitFor();
 
@@ -478,12 +480,21 @@ async function runSetupPageSmoke(browser) {
     await page.getByRole('button', { name: 'Expand stage 1', exact: true }).click();
     const stageName = page.getByRole('textbox', { name: 'Stage 1 name', exact: true });
     await stageName.fill('Qualifying round');
+    const forwardSummary = page.getByText('unpaired players advance', { exact: false });
+    await forwardSummary.waitFor();
+    await page.getByRole('button', { name: 'Expand stage 2', exact: true }).click();
+    const fillPolicy = page.getByRole('combobox', { name: 'Where unpaired players go' });
+    await fillPolicy.selectOption('bye');
+    await page.getByText('unpaired players take a bye', { exact: false }).waitFor();
+    await fillPolicy.selectOption('advance');
+    await forwardSummary.waitFor();
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
       await assertNoHorizontalOverflow(page, width + 'px expanded Poetry preset');
     }
     await page.getByTitle('Switch to Chinese').click();
     assert.equal(await page.getByRole('textbox', { name: '第1赛段名称' }).inputValue(), 'Qualifying round');
+    await page.getByText('配不成对直接晋级', { exact: false }).waitFor();
     await page.getByRole('button', { name: '共鸣杯预设', exact: true }).click();
     assert.equal(await stageCards.count(), 2);
     await page.getByRole('button', { name: '展开第2赛段', exact: true }).click();
@@ -517,10 +528,40 @@ async function runSetupPageSmoke(browser) {
     await page.getByRole('button', { name: '继续当前赛事', exact: true }).click();
     await page.waitForURL('**/#/workspace');
     await workspacePanel(page, 'format').waitFor();
-    console.log('Entry and multi-stage setup smoke passed.');
+    await checkLegacyBackupImport(page);
+    console.log('Entry, multi-stage setup, and legacy backup import smoke passed.');
   } finally {
     await context.close();
   }
+}
+
+async function checkLegacyBackupImport(page) {
+  await page.goto(appUrl + '#/multi-stage', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '诗意杯 S3 预设', exact: true }).click();
+  await page.getByRole('button', { name: '进入赛事设置', exact: true }).click();
+  const setupReplace = page.getByRole('dialog', { name: '替换当前赛事？', exact: true });
+  await setupReplace.getByRole('button', { name: '替换并继续', exact: true }).click();
+  await page.waitForURL('**/#/workspace');
+  await workspacePanel(page, 'format').waitFor();
+  await page.keyboard.press('Control+Shift+S');
+  const { json: backup } = await readCapturedBlob(page, 0, true);
+  const rankPaired = backup.data.stages.find(stage => stage.seating?.sameGroup === 'rankPairs');
+  assert.ok(rankPaired, 'Poetry Cup S3 backup should include a rank-paired stage');
+  delete rankPaired.seating.fillPolicy;
+  const legacy = { version: 8, data: { ...backup.data, name: 'Legacy backup smoke' } };
+
+  await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: '继续当前赛事', exact: true }).waitFor();
+  await page.locator('input[type="file"][accept=".json"]').setInputFiles({
+    name: 'legacy-smoke.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(legacy)),
+  });
+  const confirm = page.getByRole('dialog', { name: '替换当前赛事', exact: true });
+  await confirm.getByText('落单选手将按直接晋级下一赛段处理', { exact: false }).waitFor();
+  await confirm.getByRole('button', { name: '继续', exact: true }).click();
+  await page.waitForURL('**/#/workspace');
+  await page.getByRole('alert').getByText('已按「直接晋级下一赛段」导入', { exact: false }).waitFor();
 }
 
 async function runTouchWorkspaceSmoke(browser, viewport) {

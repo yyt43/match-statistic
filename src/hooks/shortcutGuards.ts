@@ -52,7 +52,7 @@ export function classifyHomeShortcut(event: ShortcutEventLike): HomeShortcut | n
   if (!withModifier) return null;
   if (key === 'k') return 'open-command-palette';
   if (key === 'z' && !event.shiftKey) return 'undo';
-  if ((key === 'z' && event.shiftKey) || key === 'y') return 'redo';
+  if ((key === 'z' && event.shiftKey) || (key === 'y' && event.ctrlKey && !event.metaKey)) return 'redo';
   return null;
 }
 

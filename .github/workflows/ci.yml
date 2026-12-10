@@ -23,8 +23,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Check committed release metadata
+        run: npm run release:check
       - run: npm ci
-      - run: npm run release:check
+      - name: Check committed documentation metadata
+        run: npm run docs:check
       - run: npm audit --omit=dev --audit-level=high
       - name: Report full dependency audit
         run: npm audit --audit-level=high

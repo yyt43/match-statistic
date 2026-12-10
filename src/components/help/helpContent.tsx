@@ -124,20 +124,19 @@ export const HELP_CONTENT_ZH: HelpCopy = {
   shortcuts: '键盘快捷键',
   shortcutGroups: [
     {
-      title: '全局操作',
+      title: '赛事工作区',
       items: [
-        { keys: 'Ctrl/Cmd + K', description: '打开命令面板。' },
-        { keys: 'Ctrl/Cmd + S', description: '保存当前赛事。在只读标签页中不可用。' },
-        { keys: 'Ctrl/Cmd + E', description: '打开 Excel 导出窗口。' },
-        { keys: 'Ctrl/Cmd + Shift + S', description: '导出当前赛事的 JSON 备份。' },
-        { keys: 'Ctrl/Cmd + Z', description: '撤销上一操作。' },
-        { keys: 'Ctrl/Cmd + Shift + Z', description: '重做上一操作。' },
-        { keys: 'Ctrl + Y / Cmd + Y', description: '重做上一操作。' },
-        { keys: 'Esc', description: '关闭当前弹窗；编辑赛事名、小组名或选手名时取消编辑。' },
+        { keys: 'Ctrl/Cmd + K', description: '在赛事工作区打开命令面板。' },
+        { keys: 'Ctrl/Cmd + S', description: '在赛事工作区保存当前赛事；只读标签页不可用。' },
+        { keys: 'Ctrl/Cmd + E', description: '在赛事工作区打开 Excel 导出窗口。' },
+        { keys: 'Ctrl/Cmd + Shift + S', description: '在赛事工作区导出当前赛事的 JSON 备份。' },
+        { keys: 'Ctrl/Cmd + Z', description: '在赛事工作区撤销上一操作。' },
+        { keys: 'Ctrl/Cmd + Shift + Z', description: '在赛事工作区重做上一操作。' },
+        { keys: 'Ctrl + Y', description: '在赛事工作区重做上一操作。' },
       ],
     },
     {
-      title: '快速录分',
+      title: '快速录分弹窗（仅弹窗打开时）',
       items: [
         { keys: '1 / 2', description: '判定左侧或右侧选手直落获胜，例如 BO3 的 2-0。' },
         { keys: '3+', description: '按详细赛果按钮上的数字提示录入 2-1、3-1 等具体比分。' },
@@ -147,14 +146,14 @@ export const HELP_CONTENT_ZH: HelpCopy = {
       ],
     },
     {
-      title: '内联编辑',
+      title: '弹窗与名称编辑',
       items: [
-        { keys: 'Enter', description: '保存当前赛事名、小组名或选手名编辑。' },
-        { keys: 'Esc', description: '取消当前编辑并恢复原值。' },
+        { keys: 'Enter', description: '保存赛事名或小组名编辑。' },
+        { keys: 'Esc', description: '关闭最上层弹窗，或取消赛事名、小组名编辑并恢复原值。' },
       ],
     },
   ],
-  shortcutNote: '当焦点位于输入框、文本区域或可编辑内容中时，Ctrl/Cmd+Z 执行浏览器原生文本撤销，不会触发赛事级撤销。',
+  shortcutNote: '弹窗打开时暂停工作区快捷键。编辑文字时，撤销和重做作用于文字；保存和导出快捷键在可编辑控件内暂停。',
   quickStart: '使用说明',
   steps: [
     {
@@ -270,7 +269,7 @@ export const HELP_CONTENT_ZH: HelpCopy = {
     { question: '为什么下游签表的人数和我预计的不一样？', answer: '如果用「按胜场」选人，晋级人数取决于赛果（例如要求至少 4 胜，可能 10 人也可能 12 人）。签表和轮数会按实际到达人数生成；想固定人数时，在这条去向的「跨组取」里填上限。' },
     { question: '突围赛为什么只打几场？', answer: '按名次配对时，可配对的人数是奇数或有名次空缺，就会有人配不成对。0.7.3 起「配不成对的」默认直接晋级下一赛段，不再在本赛段占一个轮空位，所以突围赛只保留真正要打的场次；想恢复旧行为，在接收方赛段的「配不成对的」里选「本赛段轮空占位」。' },
     { question: '晋级去向里为什么没有落位选项？', answer: '落位属于接收方赛段：在目标赛段的「接收名单落位」里配置；来源赛段的去向行只显示「落位：…」摘要，点「在『赛段2』设置」可以直接跳过去。' },
-    { question: '首页导入 JSON 会认错赛事类型吗？', answer: '不会，类型取自文件内容，单阶段、多阶段、诗意杯 S3、共鸣杯自动匹配；当前已有赛事时会先提示识别结果并确认替换。' },
+    { question: '首页导入 JSON 会认错赛事类型吗？', answer: '不会，类型取自文件内容，单阶段、多阶段、诗意杯 S3、共鸣杯自动匹配；当前已有赛事时会先提示识别结果并确认替换。旧版存档若缺少组内名次配对的落单去向，会提示按直接晋级下一赛段处理。' },
   ],
   disclaimer: '免责声明',
   disclaimerItems: [
@@ -314,20 +313,19 @@ export const HELP_CONTENT_EN: HelpCopy = {
   shortcuts: 'Keyboard shortcuts',
   shortcutGroups: [
     {
-      title: 'Global',
+      title: 'Tournament workspace',
       items: [
-        { keys: 'Ctrl/Cmd + K', description: 'Open the command palette.' },
-        { keys: 'Ctrl/Cmd + S', description: 'Save the current tournament. Unavailable in read-only tabs.' },
-        { keys: 'Ctrl/Cmd + E', description: 'Open the Excel export dialog.' },
-        { keys: 'Ctrl/Cmd + Shift + S', description: 'Export a JSON backup of the current tournament.' },
-        { keys: 'Ctrl/Cmd + Z', description: 'Undo the previous operation.' },
-        { keys: 'Ctrl/Cmd + Shift + Z', description: 'Redo the previous operation.' },
-        { keys: 'Ctrl + Y / Cmd + Y', description: 'Redo the previous operation.' },
-        { keys: 'Esc', description: 'Close the active dialog, or cancel an inline tournament, group, or player name edit.' },
+        { keys: 'Ctrl/Cmd + K', description: 'Open the command palette in the tournament workspace.' },
+        { keys: 'Ctrl/Cmd + S', description: 'Save the current tournament in the workspace. Unavailable in read-only tabs.' },
+        { keys: 'Ctrl/Cmd + E', description: 'Open the Excel export dialog in the workspace.' },
+        { keys: 'Ctrl/Cmd + Shift + S', description: 'Export a JSON backup of the current tournament from the workspace.' },
+        { keys: 'Ctrl/Cmd + Z', description: 'Undo the previous operation in the workspace.' },
+        { keys: 'Ctrl/Cmd + Shift + Z', description: 'Redo the previous operation in the workspace.' },
+        { keys: 'Ctrl + Y', description: 'Redo the previous operation in the workspace.' },
       ],
     },
     {
-      title: 'Quick score entry',
+      title: 'Quick score entry dialog (only while open)',
       items: [
         { keys: '1 / 2', description: 'Record a straight-set win for the left or right player, such as 2-0 in BO3.' },
         { keys: '3+', description: 'Use the number shown on a detailed result button to record scores such as 2-1 or 3-1.' },
@@ -337,14 +335,14 @@ export const HELP_CONTENT_EN: HelpCopy = {
       ],
     },
     {
-      title: 'Inline editing',
+      title: 'Dialogs and name editing',
       items: [
-        { keys: 'Enter', description: 'Save the current tournament, group, or player name edit.' },
-        { keys: 'Esc', description: 'Cancel the current edit and restore the previous value.' },
+        { keys: 'Enter', description: 'Save the current tournament or group name edit.' },
+        { keys: 'Esc', description: 'Close the topmost dialog, or cancel a tournament or group name edit and restore its previous value.' },
       ],
     },
   ],
-  shortcutNote: 'When focus is inside an input, textarea, or editable field, Ctrl/Cmd+Z performs native text undo instead of tournament undo.',
+  shortcutNote: 'Workspace shortcuts pause while a dialog is open. Undo and redo apply to text while editing it. Save and export shortcuts pause inside editable controls.',
   quickStart: 'Quick start',
   steps: [
     {
@@ -455,7 +453,7 @@ export const HELP_CONTENT_EN: HelpCopy = {
     { question: 'Why does the downstream bracket have a different size than I expected?', answer: 'With "by wins" selection the number of advancers depends on results (requiring at least 4 wins may send 10 or 12 players). The bracket and round count are generated from the actual headcount; fill in "best N across groups" on that destination if you need a fixed number.' },
     { question: 'Why does the breakout stage only have a few matches?', answer: 'With rank pairing, an odd pool or a missing rank leaves someone without a partner. Since 0.7.3 the default is to advance that player straight to the next stage instead of parking them in a bye slot here, so only real matches remain; switch "Unpaired players" back to "bye slot in this stage" to restore the old behaviour.' },
     { question: 'Why is there no arrangement control in the destination row?', answer: 'The arrangement belongs to the receiving stage: configure it in that stage\'s "Arrival arrangement" section. The destination row only shows a summary such as "Arrangement: seeded spread" plus a "Set in …" link that jumps there.' },
-    { question: 'Can the home-page JSON import pick the wrong event type?', answer: 'No. The type comes from the file contents, so single-stage, multi-stage, and Poetry Cup S3 are matched automatically; an existing event triggers a confirmation with the detected type.' },
+    { question: 'Can the home-page JSON import pick the wrong event type?', answer: 'No. The type comes from the file contents, so single-stage, multi-stage, and Poetry Cup S3 are matched automatically; an existing event triggers a confirmation with the detected type. If a legacy backup lacks the unpaired-player policy for rank pairing, import warns that those players will advance to the next stage.' },
   ],
   disclaimer: 'Disclaimer',
   disclaimerItems: [

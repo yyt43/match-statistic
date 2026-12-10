@@ -52,6 +52,7 @@ describe('classifyHomeShortcut', () => {
     expect(classifyHomeShortcut({ ...base, key: 'Z', metaKey: true })).toBe('undo');
     expect(classifyHomeShortcut({ ...base, key: 'z', ctrlKey: true, shiftKey: true })).toBe('redo');
     expect(classifyHomeShortcut({ ...base, key: 'y', ctrlKey: true })).toBe('redo');
+    expect(classifyHomeShortcut({ ...base, key: 'y', metaKey: true })).toBeNull();
     expect(classifyHomeShortcut({ ...base, key: 'k', ctrlKey: true })).toBe('open-command-palette');
     expect(classifyHomeShortcut({ ...base, key: 'K', metaKey: true })).toBe('open-command-palette');
   });

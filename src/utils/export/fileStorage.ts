@@ -9,8 +9,9 @@ import {
   BackupImportError,
   assertImportFileSize,
   buildCompetitionBackup,
-  prepareImportedCompetitionText,
+  prepareImportedCompetitionTextWithNotices,
   restoreBackupImportError,
+  type PreparedCompetitionImport,
 } from '../import/competitionBackup';
 import { downloadBlob } from './download';
 
@@ -38,6 +39,13 @@ export async function importCompetitionFromFile(
   file: File,
   options: ImportCompetitionOptions = {}
 ): Promise<TournamentCompetition> {
+  return (await importCompetitionWithNoticesFromFile(file, options)).competition;
+}
+
+export async function importCompetitionWithNoticesFromFile(
+  file: File,
+  options: ImportCompetitionOptions = {}
+): Promise<PreparedCompetitionImport> {
   assertImportFileSize(file.size);
   throwIfAborted(options.signal);
 
@@ -53,7 +61,7 @@ export async function importCompetitionFromFile(
       { type: 'module' }
     );
   } catch {
-    // 浏览器策略拒绝创建 Worker 时退回到主线程，导入功能本身保持可用。
+    // 浏览器策略拒绝创建 Worker 时退回主线程，导入功能本身保持可用。
     return parseInMainThread(file, options.signal);
   }
 
@@ -64,13 +72,13 @@ function parseInWorker(
   worker: Worker,
   file: File,
   options: ImportCompetitionOptions
-): Promise<TournamentCompetition> {
+): Promise<PreparedCompetitionImport> {
   const timeoutMs = options.timeoutMs ?? IMPORT_TIMEOUT_MS;
   const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2);
 
-  return new Promise<TournamentCompetition>((resolve, reject) => {
+  return new Promise<PreparedCompetitionImport>((resolve, reject) => {
     let finished = false;
 
     function finish(): boolean {
@@ -102,7 +110,7 @@ function parseInWorker(
         reject(restoreBackupImportError(event.data.error));
         return;
       }
-      resolve(event.data.data);
+      resolve({ competition: event.data.data, notices: event.data.notices ?? [] });
     };
     worker.onerror = () => {
       // Worker 启动失败（某些开发环境或浏览器策略）时退回主线程，导入本身保持可用。
@@ -118,7 +126,7 @@ function parseInWorker(
 async function parseInMainThread(
   file: File,
   signal?: AbortSignal
-): Promise<TournamentCompetition> {
+): Promise<PreparedCompetitionImport> {
   let text: string;
   try {
     text = await file.text();
@@ -130,5 +138,5 @@ async function parseInMainThread(
     );
   }
   throwIfAborted(signal);
-  return prepareImportedCompetitionText(text);
+  return prepareImportedCompetitionTextWithNotices(text);
 }

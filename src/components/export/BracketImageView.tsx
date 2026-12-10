@@ -139,12 +139,6 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
     return chars.length > maxChars ? `${chars.slice(0, maxChars).join('')}…` : text;
   };
 
-  const displayName = (playerId: string | null): string => {
-    if (!playerId) return isEnglish ? 'TBD' : '待定';
-    const player = playerMap.get(playerId);
-    return player ? player.name : isEnglish ? 'Unknown' : '未知';
-  };
-
   const playerMeta = (playerId: string | null): string => {
     if (!playerId) return '';
     const player = playerMap.get(playerId);
@@ -172,10 +166,17 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
       // 赛前弃赛是「输的一边没打」，只在负方那一行标注，胜方照样是空列。
       ? (!isPending && node.match?.preDrop && !winner ? (isEnglish ? 'W/O' : '弃权') : '')
       : String(score);
-    // 轮空场次的空签位直接写「轮空」，比一个「待定」更能说明这里不会有人来。
-    const nameLabel = !playerId && node.match?.isBye
-      ? (isEnglish ? 'BYE' : '轮空')
-      : displayName(playerId);
+    let nameLabel: string;
+    if (playerId) {
+      const player = playerMap.get(playerId);
+      nameLabel = player ? truncateLabel(player.name, 9) : (isEnglish ? 'Unknown' : '未知');
+    } else if (node.match?.isBye) {
+      nameLabel = isEnglish ? 'BYE' : '轮空';
+    } else if (node.round > 1) {
+      nameLabel = isEnglish ? 'Awaiting winner' : '待晋级';
+    } else {
+      nameLabel = isEnglish ? 'TBD' : '待定';
+    }
     // 用绝对定位排三列，而不是 flex：html2canvas 对 flex 行的文字测量不稳定，
     // 导出时会按错误的行高裁剪中文字形（上半截可见、下半截丢失）。
     return (
@@ -220,7 +221,7 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
             color: !playerId ? COLORS.muted : winner ? COLORS.winnerText : COLORS.text,
           }}
         >
-          {truncateLabel(nameLabel, 9)}
+          {nameLabel}
         </span>
         <span
           style={{

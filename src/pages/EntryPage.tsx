@@ -5,7 +5,9 @@ import type { TournamentCompetition } from '../types';
 import { useLanguagePreference } from '../i18n/context';
 import { useTournamentStore } from '../store/useTournamentStore';
 import { getCompetitionKind } from '../utils/multiStage';
-import { importCompetitionFromFile } from '../utils/export/fileStorage';
+import { importCompetitionWithNoticesFromFile } from '../utils/export/fileStorage';
+import type { PreparedCompetitionImport } from '../utils/import/competitionBackup';
+import { useToastStore } from '../components/common/toast/useToast';
 import { describeImportError } from '../utils/export/importErrorText';
 import { downloadBlob } from '../utils/export/download';
 import { isAbortError } from '../utils/async';
@@ -42,7 +44,7 @@ export default function EntryPage() {
   const [corruptReason, setCorruptReason] = useState<string | null>(null);
   const [recoveryCompetition, setRecoveryCompetition] = useState<TournamentCompetition | null>(null);
   const [pendingKind, setPendingKind] = useState<EntryKind | null>(null);
-  const [pendingImport, setPendingImport] = useState<TournamentCompetition | null>(null);
+  const [pendingImport, setPendingImport] = useState<PreparedCompetitionImport | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -155,9 +157,19 @@ export default function EntryPage() {
     return isEnglish ? 'Single-stage event' : '单阶段赛事';
   };
 
-  const applyImported = (competition: TournamentCompetition) => {
+  const applyImported = (result: PreparedCompetitionImport) => {
     if (isReadOnly) return;
-    importCompetition(competition);
+    importCompetition(result.competition);
+    if (result.notices.includes('rank-pairs-fill-policy-defaulted-to-advance')) {
+      useToastStore.getState().addToast(
+        'warning',
+        isEnglish ? 'Legacy backup setting applied' : '旧备份设置已兼容处理',
+        isEnglish
+          ? 'A rank-paired stage had no unpaired-player setting. It was imported as direct advancement to the next stage.'
+          : '旧备份的组内名次配对赛段未记录落单选手去向，已按「直接晋级下一赛段」导入。',
+        10000
+      );
+    }
     navigate('/workspace');
   };
 
@@ -169,7 +181,7 @@ export default function EntryPage() {
     setIsImporting(true);
     setImportError(null);
     try {
-      const data = await importCompetitionFromFile(file, { signal: controller.signal });
+      const data = await importCompetitionWithNoticesFromFile(file, { signal: controller.signal });
       // 导入会覆盖当前存储，损坏状态下先自动下载原始数据。
       if (!await backupCorruptDataBeforeOverwrite()) return;
       if (hasSavedEvent) {
@@ -429,8 +441,8 @@ export default function EntryPage() {
         message={
           pendingImport
             ? (isEnglish
-                ? `Detected ${importedKindLabel(pendingImport)}. Importing will replace "${competition.name}". Continue?`
-                : `识别为${importedKindLabel(pendingImport)}。导入后将替换当前赛事「${competition.name}」，是否继续？`)
+                ? `Detected ${importedKindLabel(pendingImport.competition)}. Importing will replace "${competition.name}".${pendingImport.notices.includes('rank-pairs-fill-policy-defaulted-to-advance') ? ' A legacy rank-paired stage will use direct advancement for unpaired players.' : ''} Continue?`
+                : `识别为${importedKindLabel(pendingImport.competition)}。导入后将替换当前赛事「${competition.name}」，是否继续？${pendingImport.notices.includes('rank-pairs-fill-policy-defaulted-to-advance') ? ' 旧版组内名次配对赛段的落单选手将按直接晋级下一赛段处理。' : ''}`)
             : (isEnglish
                 ? `The current event "${competition.name}" will be replaced. Continue?`
                 : `当前赛事「${competition.name}」将被替换，是否继续？`)
