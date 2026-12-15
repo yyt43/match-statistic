@@ -9,6 +9,7 @@ import {
   getCompetitionKind,
   getOrderedStages,
   getPoetryCupS3Rules,
+  getPoetryCupS4Rules,
   getStageGroups,
 } from '../../utils/multiStage';
 
@@ -17,6 +18,7 @@ export function CompetitionRulesSummary() {
   const competition = useTournamentStore(state => state.competition);
   const { language } = useLanguagePreference();
   const isEnglish = language === 'en';
+  const isS4 = competition.workflow === 'poetry_cup_s4';
   const isS3 = getCompetitionKind(competition) === 'poetry_cup_s3';
   const stages = getOrderedStages(competition);
 
@@ -29,9 +31,9 @@ export function CompetitionRulesSummary() {
           : (isEnglish ? 'Stage rules' : '规则说明')}
       </div>
 
-      {isS3 && (
+      {(isS3 || isS4) && (
         <ul className="space-y-1.5 rounded-lg bg-slate-800/50 p-3 text-[11px] leading-relaxed text-slate-400">
-          {getPoetryCupS3Rules(isEnglish).map(rule => (
+          {(isS4 ? getPoetryCupS4Rules : getPoetryCupS3Rules)(isEnglish).map(rule => (
             <li key={rule}>{rule}</li>
           ))}
         </ul>

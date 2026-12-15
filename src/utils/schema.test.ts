@@ -4,6 +4,7 @@ import { createNewCompetition } from '../store/tournamentFactory';
 import { validateCompetitionData } from './schema';
 import { normalizeCompetitionGroups } from '../store/competitionState';
 import { getCompetitionKind, getOrderedStages } from './multiStage';
+import { generateDouble } from './matchGraph';
 
 function validCompetition() {
   return createNewCompetition('Schema test', 1, 4, 3);
@@ -13,6 +14,19 @@ describe('competition schema', () => {
   it('accepts a valid competition', () => {
     const result = validateCompetitionData(validCompetition());
     expect(result.success).toBe(true);
+  });
+
+  it('accepts graph groups and rejects malformed graph slots', () => {
+    const competition = validCompetition();
+    const group = competition.groups[0];
+    group.pairingType = 'double_elimination';
+    group.graph = generateDouble(2);
+    group.graphSlots = group.players.slice(0, 2).map(player => player.id);
+    expect(validateCompetitionData(competition).success).toBe(true);
+    group.graphSlots = [group.players[0].id, group.players[0].id];
+    const result = validateCompetitionData(competition);
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.message).toContain('graphSlots');
   });
 
   it('rejects an out-of-range current group index', () => {

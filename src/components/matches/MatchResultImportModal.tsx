@@ -206,7 +206,7 @@ export function MatchResultImportModal({ isOpen, onClose }: MatchResultImportMod
             className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300"
           >
             <FileSpreadsheet className="mr-1 inline h-3.5 w-3.5" />
-            {isEnglish ? 'Select XLSX' : '选择 XLSX'}
+            {isEnglish ? 'Select results file' : '选择赛果表'}
           </button>
           <button
             onClick={() => void downloadTemplate()}
@@ -221,7 +221,7 @@ export function MatchResultImportModal({ isOpen, onClose }: MatchResultImportMod
           <div className="min-h-0 overflow-y-auto border-r border-slate-700/50 p-4">
             {!preview ? (
               <div className="flex h-56 items-center justify-center text-sm text-slate-500">
-                {isEnglish ? 'Select a result workbook to start.' : '请选择腾讯文档导出的 XLSX。'}
+                {isEnglish ? 'Select a results file (XLSX, XLS, or CSV).' : '请选择赛果表（XLSX、XLS 或 CSV）。'}
               </div>
             ) : (
               <div className="space-y-3">

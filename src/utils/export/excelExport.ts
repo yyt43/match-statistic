@@ -7,6 +7,7 @@ import { translations, formatText, type AppLanguage } from '../../i18n/data';
 import { writeExcelWorkbook, type ExcelExportOptions } from './excelWorkbook';
 import { buildEliminationBracketExportRows } from '../elimination';
 import { formatRecordedDoubleLoss } from '../matchResult';
+import { graphRanks } from '../matchGraph';
 
 /** 多阶段赛事导出：工作表名可带赛段前缀，并可追加汇总工作表。 */
 export interface ExcelExportExtras {
@@ -144,14 +145,20 @@ function formatPlayerMatchHistoryTextI18n(player: Player, matches: Match[], t: T
 /** 生成排行榜表格数据（表头+行），供预览和导出共用 */
 export function getRankingTableData(group: TournamentGroup, language: AppLanguage = 'zh'): { headers: string[]; rows: (string | number)[][] } {
   const t = translations[language];
-  const sortedPlayers = sortPlayers(
+  let sortedPlayers = sortPlayers(
     group.players,
     group.gameType,
     group.pairingType,
     group.tiebreakRules
   );
+  if (['double_elimination', 'custom'].includes(group.pairingType) && group.graph) {
+    const ranks = graphRanks(group);
+    sortedPlayers = [...sortedPlayers].sort((a, b) => (ranks.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+  }
   const isMultiGame = group.gameType !== 'bo1';
-  const isSingleElimination = group.pairingType === 'single_elimination';
+  const isSingleElimination = group.pairingType === 'single_elimination'
+    || group.pairingType === 'double_elimination'
+    || group.pairingType === 'custom';
 
   let headers: string[];
   if (isSingleElimination) {
@@ -184,7 +191,9 @@ export function getRankingTableData(group: TournamentGroup, language: AppLanguag
 
   const rows: (string | number)[][] = sortedPlayers.map((player, index) => {
     const isCompleted = group.status === 'completed';
-    const isSingleElim = group.pairingType === 'single_elimination';
+    const isSingleElim = group.pairingType === 'single_elimination'
+      || group.pairingType === 'double_elimination'
+      || group.pairingType === 'custom';
     const baseDisplayName = player.name;
     const displayName = player.dropped
       ? `${baseDisplayName}${t.dropppedMark}`

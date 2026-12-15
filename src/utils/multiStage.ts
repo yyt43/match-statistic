@@ -1,5 +1,8 @@
 import type {
   GameType,
+  GraphNode,
+  GraphOutcome,
+  MatchGraph,
   PairingType,
   SeatingPlan,
   StageAdvancementPlan,
@@ -12,13 +15,14 @@ import type {
   TournamentStage,
 } from '../types';
 
-export type CompetitionKind = 'single_stage' | 'multi_stage' | 'poetry_cup_s3' | 'resonance_cup';
+export type CompetitionKind = 'single_stage' | 'multi_stage' | 'poetry_cup_s3' | 'poetry_cup_s4' | 'resonance_cup';
 
 /** 设置向导里单个赛段的草稿配置。 */
 export interface MultiStageDraftStage {
   id: string;
   name: string;
   kind: PairingType;
+  graph?: MatchGraph;
   groupCount: number;
   groupNames?: string[];
   playerCountPerGroup: number;
@@ -45,6 +49,7 @@ export interface MultiStageDraftStage {
 }
 
 export const POETRY_CUP_S3_NAME = '诗意杯S3';
+export const POETRY_CUP_S4_NAME = '诗意杯S4';
 export const RESONANCE_CUP_NAME = '共鸣杯';
 
 /** 共鸣杯与诗意杯新建预设共用的 16 人淘汰赛签位。 */
@@ -83,6 +88,7 @@ export function getDraftGroupNames(stage: MultiStageDraftStage): string[] {
 export function getCompetitionKind(competition: TournamentCompetition): CompetitionKind {
   if (competition.format !== 'multi_stage') return 'single_stage';
   if (competition.workflow === 'poetry_cup_s3') return 'poetry_cup_s3';
+  if (competition.workflow === 'poetry_cup_s4') return 'poetry_cup_s4';
   if (competition.workflow === 'resonance_cup') return 'resonance_cup';
   return 'multi_stage';
 }
@@ -136,6 +142,7 @@ export function formatGameType(gameType: GameType | undefined): string {
 }
 
 export function describeGroupGameTypes(group: TournamentGroup): string {
+  if (group.graph) return [...new Set(group.graph.nodes.map(node => formatGameType(node.gameType)))].join(' / ');
   const rounds = group.roundGameTypes ?? [];
   if (rounds.length === 0) return formatGameType(group.gameType);
   const unique = Array.from(new Set(rounds));
@@ -157,6 +164,8 @@ export function describeGroupConfig(group: TournamentGroup, isEnglish: boolean):
 
 export function describeStageKind(kind: PairingType, isEnglish: boolean): string {
   if (kind === 'single_elimination') return isEnglish ? 'Single elimination' : '单败淘汰';
+  if (kind === 'double_elimination') return isEnglish ? 'Double elimination' : '双败淘汰';
+  if (kind === 'custom') return isEnglish ? 'Custom bracket' : '自定义对阵';
   return isEnglish ? 'Swiss' : '瑞士轮';
 }
 
@@ -324,6 +333,116 @@ export function createPoetryCupS3DraftStages(): MultiStageDraftStage[] {
         })),
       },
       seedRules: S3_SEED_RULES,
+    },
+  ];
+}
+
+export function getPoetryCupS4Rules(isEnglish: boolean): string[] {
+  return isEnglish ? [
+    'Two independent groups of 32 play four BO3 Swiss rounds. The top two per group start in the upper bracket.',
+    'Up to eight remaining three-win players per group enter the breakout. Resolve ties across qualification cuts by playoff; do not promote two-win players.',
+    'Two BO3 matches per entrant: 2–0 goes upper, 1–1 goes lower, 0–2 is out. The fixed bracket starts with eight players on each side.',
+    'G1–G8: BO3. G9–G21: BO5. G22: one BO7, no head start or reset. Record final scores only.',
+  ] : [
+    'A、B 两组各 32 人，独立进行四轮 BO3 瑞士轮。每组前两名直通胜者组。',
+    '其余三胜选手每组最多 8 人进入突围赛。同战绩跨资格线须加赛，不递补两胜选手。',
+    '突围赛跨组首战，次轮胜者对胜者、败者对败者，均为 BO3。两胜进胜者组，一胜进败者组，两负出局。',
+    '固定签表，胜败组各 8 人。G1–G8 为 BO3，G9–G21 为 BO5，G22 单场 BO7，无起始优势、不重置。只录裁判核定的最终比分。',
+  ];
+}
+
+/** 策划方案 V2.1：签位从 0 起，M/G 场号与公示签表保持一致。 */
+export function createPoetryCupS4DraftStages(): MultiStageDraftStage[] {
+  const swiss = 's4-swiss';
+  const breakout = 's4-breakout';
+  const finals = 's4-finals';
+  const seed = (sourceGroupName: string, rank: number) => ({ sourceStageId: swiss, sourceGroupName, rank });
+  const result = (node: string, result: GraphOutcome['result']): GraphOutcome => ({ node, result });
+  const fromM = (n: number, side: GraphOutcome['result'] = 'winner') => ({
+    sourceStageId: breakout, sourceGroupName: '突围赛', rank: 1, outcome: result(`M${n}`, side),
+  });
+  const mSeeds = [
+    seed('A组', 3), seed('B组', 10), seed('A组', 6), seed('B组', 7),
+    seed('A组', 5), seed('B组', 8), seed('A组', 4), seed('B组', 9),
+    seed('B组', 3), seed('A组', 10), seed('B组', 6), seed('A组', 7),
+    seed('B组', 5), seed('A组', 8), seed('B组', 4), seed('A组', 9),
+  ];
+  const gSeeds = [
+    seed('A组', 1), fromM(12), seed('B组', 2), fromM(9),
+    seed('B组', 1), fromM(10), seed('A组', 2), fromM(11),
+    fromM(9, 'loser'), fromM(14), fromM(10, 'loser'), fromM(13),
+    fromM(11, 'loser'), fromM(16), fromM(12, 'loser'), fromM(15),
+  ];
+  const firstRound = (prefix: 'M' | 'G'): GraphNode[] => Array.from({ length: 8 }, (_, i) => ({
+    id: `${prefix}${i + 1}`, round: 1, side: prefix === 'M' ? 'custom' : i < 4 ? 'upper' : 'lower',
+    a: { slot: i * 2 }, b: { slot: i * 2 + 1 }, gameType: 'bo3',
+    ...(prefix === 'G' && i >= 4 ? { loserRank: 13 } : {}),
+  }));
+  const m = firstRound('M');
+  for (let n = 9; n <= 16; n++) {
+    const first = 1 + 2 * ((n - 9) % 4);
+    const side = n <= 12 ? 'winner' : 'loser';
+    m.push({
+      id: `M${n}`, round: 2, side: 'custom', gameType: 'bo3',
+      a: result(`M${first}`, side), b: result(`M${first + 1}`, side),
+      winnerRank: n <= 12 ? 1 : 5, loserRank: n <= 12 ? 5 : 13,
+    });
+  }
+  const g = firstRound('G');
+  const win = (n: number) => result(`G${n}`, 'winner');
+  const loss = (n: number) => result(`G${n}`, 'loser');
+  function match(id: string, round: number, side: GraphNode['side'], a: GraphOutcome, b: GraphOutcome, loserRank?: number) {
+    g.push({ id, round, side, a, b, loserRank, gameType: side === 'final' ? 'bo7' : 'bo5',
+      ...(side === 'final' ? { winnerRank: 1 } : {}),
+    });
+  }
+  match('G9', 2, 'lower', loss(1), win(5), 9);
+  match('G10', 2, 'lower', loss(2), win(7), 9);
+  match('G11', 2, 'lower', loss(3), win(8), 9);
+  match('G12', 2, 'lower', loss(4), win(6), 9);
+  match('G13', 2, 'upper', win(1), win(2));
+  match('G14', 2, 'upper', win(3), win(4));
+  match('G15', 3, 'lower', win(9), win(10), 7);
+  match('G16', 3, 'lower', win(11), win(12), 7);
+  match('G17', 4, 'lower', win(15), loss(14), 5);
+  match('G18', 4, 'lower', win(16), loss(13), 5);
+  match('G19', 3, 'upper', win(13), win(14));
+  match('G20', 5, 'lower', win(17), win(18), 4);
+  match('G21', 6, 'lower', loss(19), win(20), 3);
+  match('G22', 7, 'final', win(19), win(21), 2);
+
+  return [
+    {
+      id: swiss, name: '瑞士轮', kind: 'swiss', groupNames: ['A组', 'B组'], groupCount: 2,
+      playerCountPerGroup: 32, rounds: 4, roundsManual: true, gameType: 'bo3',
+      roundGameTypes: ['bo3', 'bo3', 'bo3', 'bo3'],
+      tiebreakRules: ['opponentWinRate', 'gameWinRate', 'opponentGameWinRate'],
+      advancementPlan: { slots: [
+        { id: 's4-direct', targetStageId: finals, selectors: [
+          { fromRank: 1, toRank: 2, qualificationPlayoff: true },
+        ] },
+        { id: 's4-three-wins', targetStageId: breakout, selectors: [
+          { fromRank: 3, toRank: 10, minWins: 3, maxWins: 3, perGroup: 8, qualificationPlayoff: true },
+        ] },
+      ] },
+    },
+    {
+      id: breakout, name: '突围赛', kind: 'custom', groupCount: 1, groupNames: ['突围赛'],
+      playerCountPerGroup: 16, rounds: 2, gameType: 'bo3', roundGameTypes: ['bo3', 'bo3'],
+      graph: { size: 16, nodes: m }, sourceStageIds: [swiss],
+      seating: { mode: 'fixedSlots', slots: mSeeds.map((entry, slot) => ({ ...entry, slot })) },
+      advancementPlan: { slots: [{
+        id: 's4-breakout-results', targetStageId: finals,
+        selectors: gSeeds.flatMap(entry => 'outcome' in entry
+          ? [{ fromRank: 1, toRank: 16, outcome: entry.outcome as GraphOutcome, sourceGroupName: entry.sourceGroupName }] : []),
+      }] },
+    },
+    {
+      id: finals, name: '双败淘汰赛', kind: 'double_elimination', groupCount: 1,
+      playerCountPerGroup: 16, rounds: 7, gameType: 'bo5',
+      roundGameTypes: ['bo3', 'bo5', 'bo5', 'bo5', 'bo5', 'bo5', 'bo7'],
+      graph: { size: 16, nodes: g, finalMode: 'single' }, sourceStageIds: [swiss, breakout],
+      seating: { mode: 'fixedSlots', slots: gSeeds.map((entry, slot) => ({ ...entry, slot })) },
     },
   ];
 }

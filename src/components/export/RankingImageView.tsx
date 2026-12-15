@@ -5,6 +5,9 @@ import { getEliminationPlacement, getEliminationTitleI18n, getEliminatedRound, g
 import { getRankedPlayers } from '../../utils/swissPairing';
 import { useLanguagePreference } from '../../i18n/context';
 import { formatText } from '../../i18n/data';
+import { graphRanks } from '../../utils/matchGraph';
+import { getCumulativeStats } from '../../utils/export/cumulativeStats';
+import { useTournamentStore } from '../../store/useTournamentStore';
 
 const EXPORT_BADGE_TEXT_OFFSET_Y = -6;
 const EXPORT_LEGEND_TEXT_OFFSET_Y = -2.5;
@@ -20,22 +23,24 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
   const { t, language } = useLanguagePreference();
 
   const rankedPlayers = useMemo(() => {
-    return getRankedPlayers(
+    const ranked = getRankedPlayers(
       currentGroup.players,
       currentGroup.gameType,
       currentGroup.pairingType,
       currentGroup.tiebreakRules
     );
-  }, [
-    currentGroup.players,
-    currentGroup.gameType,
-    currentGroup.pairingType,
-    currentGroup.tiebreakRules,
-  ]);
+    if (!['double_elimination', 'custom'].includes(currentGroup.pairingType) || !currentGroup.graph) return ranked;
+    const ranks = graphRanks(currentGroup);
+    return [...ranked].sort((a, b) => (ranks.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+  }, [currentGroup]);
 
   const isMultiGame = currentGroup.gameType !== 'bo1';
-  const isSingleElimination = currentGroup.pairingType === 'single_elimination';
+  const isSingleElimination = currentGroup.pairingType === 'single_elimination'
+    || currentGroup.pairingType === 'double_elimination'
+    || currentGroup.pairingType === 'custom';
   const isCompleted = currentGroup.status === 'completed';
+  const competition = useTournamentStore(state => state.competition);
+  const cumulative = useMemo(() => new Map(rankedPlayers.map(player => [player.id, getCumulativeStats(competition, player)])), [competition, rankedPlayers]);
 
   if (currentGroup.currentRound === 0) {
     return (
@@ -157,6 +162,7 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
                       textDecoration: player.dropped ? 'line-through' : 'none',
                     }}>
                       {player.name}
+                      {(() => { const c = cumulative.get(player.id); return c && c.history.length > currentGroup.matches.length ? <span style={{ marginLeft: 6, color: '#94a3b8', fontSize: 11 }}>Σ {c.wins}-{c.losses} · {c.totalGames}G · {c.opponents.length} opp.</span> : null; })()}
                       {player.eliminated && !(isCompleted && isSingleElimination) && (
                         <span style={{
                           display: 'inline-block',

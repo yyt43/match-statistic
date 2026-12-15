@@ -1,3 +1,4 @@
+import { scoreGraphNode } from '../scoreGraph';
 import type { StoreGet, StoreSet } from './actionTypes';
 import type { MatchResult, Player, TournamentGroup } from '../../types';
 import { getRankedPlayers, getRoundGameType, calculateAllWinRates } from '../../utils/swissPairing';
@@ -30,6 +31,7 @@ function hasRegularResultChanged(
 }
 
 type MatchActionKey =
+  | 'scoreGraph'
   | 'updateMatchResult'
   | 'setViewRound'
   | 'updateMatchResultForGroup'
@@ -42,6 +44,14 @@ export function createMatchActions(
   get: StoreGet
 ): Pick<CompetitionState, MatchActionKey> {
   return {
+  scoreGraph: (nodeId, left, right, confirmedImpact) => {
+    const { competition, isReadOnly } = get();
+    if (isReadOnly) return;
+    const updated = scoreGraphNode(competition, nodeId, left, right, confirmedImpact);
+    if (updated === competition) return;
+    set({ competition: updated, actionError: null }, { label: `签表录分 · ${nodeId}` });
+    void logAudit('match-result', nodeId, { nodeId, left, right, cleared: confirmedImpact?.join(',') });
+  },
   updateMatchResult: (matchId: string, result: MatchResult, player1Games?: number, player2Games?: number, preDrop?: boolean) => {
     const { competition } = get();
     const idx = competition.currentGroupIndex;
@@ -52,6 +62,7 @@ export function createMatchActions(
       return;
     }
 
+    if (storedGroup.graph) return;
     const matchIndex = storedGroup.matches.findIndex(m => m.id === matchId);
     if (matchIndex === -1) return;
 
@@ -211,6 +222,7 @@ export function createMatchActions(
       return;
     }
 
+    if (storedGroup.graph) return;
     const matchIndex = storedGroup.matches.findIndex(m => m.id === matchId);
     if (matchIndex === -1) return;
 
@@ -347,7 +359,7 @@ export function createMatchActions(
 
     const match = group.matches[matchIndex];
     if (match.result !== 'pending') return;
-    if (group.eliminationBracket?.lockedAt) return;
+    if (group.graph || group.eliminationBracket?.lockedAt) return;
 
     const updatedMatches = [...group.matches];
     updatedMatches[matchIndex] = { ...match, player1Id, player2Id };
@@ -362,7 +374,7 @@ export function createMatchActions(
     const { competition } = get();
     const group = competition.groups[competition.currentGroupIndex];
     if (!group) return;
-    if (group.eliminationBracket?.lockedAt) return;
+    if (group.graph || group.eliminationBracket?.lockedAt) return;
 
     const updatedMatches = group.matches.map(m => {
       const update = updates.find(u => u.matchId === m.id);
@@ -444,7 +456,7 @@ export function createMatchActions(
     const idx = competition.currentGroupIndex;
     const group = competition.groups[idx];
     if (!group) return;
-    if (group.eliminationBracket?.lockedAt) return;
+    if (group.graph || group.eliminationBracket?.lockedAt) return;
 
     // 仅在同一轮内重排：将 fromMatch 移动到 toMatch 的位置
     const roundMatchIds = group.matches.filter(m => m.round === round).map(m => m.id);

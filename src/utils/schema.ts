@@ -1,7 +1,8 @@
-import type { TournamentCompetition } from '../types';
+import type { MatchGraph, TournamentCompetition } from '../types';
+import { validateGraph } from './matchGraph';
 
 const GAME_TYPES = new Set(['bo1', 'bo3', 'bo5', 'bo7']);
-const PAIRING_TYPES = new Set(['swiss', 'single_elimination']);
+const PAIRING_TYPES = new Set(['swiss', 'single_elimination', 'double_elimination', 'custom']);
 const STATUSES = new Set(['setup', 'in_progress', 'completed']);
 const RESULTS = new Set(['player1', 'player2', 'draw', 'pending']);
 const PLAYOFF_FORMATS = new Set(['two', 'three_one', 'three_two', 'four']);
@@ -68,6 +69,17 @@ export function validateCompetitionData(value: unknown): CompetitionSchemaResult
     );
     validateUniqueIds(competition.groups, 'root.groups', errors);
     validateCompetitionPlayerIdentifiers(competition, errors);
+  }
+  if (competition.stages !== undefined) {
+    if (!Array.isArray(competition.stages)) {
+      errors.push('root.stages: expected array');
+    } else {
+      competition.stages.forEach((stage, index) => {
+        const record = asRecord(stage);
+        if (!record) { errors.push(`stages.${index}: expected object`); return; }
+        if (record.graph !== undefined) checkedGraph(record.graph, `stages.${index}.graph`, errors);
+      });
+    }
   }
 
   return errors.length > 0 ? failure(errors.slice(0, 8).join('; ')) : {
@@ -156,6 +168,64 @@ function validatePlayerFields(value: unknown, path: string, errors: string[]): v
   });
 }
 
+function isGraphType(value: unknown): boolean {
+  return value === 'double_elimination' || value === 'custom';
+}
+
+function checkedGraph(value: unknown, path: string, errors: string[]): MatchGraph | undefined {
+  // The engine owns structural checks (including malformed sources, cycles and duplicate feeds).
+  const issues = validateGraph(value as MatchGraph);
+  if (!issues.length) return value as MatchGraph;
+  issues.slice(0, 8).forEach(issue => errors.push(`${path}: ${issue}`));
+}
+
+function validateGraphGroup(
+  group: Record<string, unknown>, path: string, playerIds: Set<string>, errors: string[]
+): void {
+  const graph = checkedGraph(group.graph, `${path}.graph`, errors);
+  if (!graph) return;
+  if (group.eliminationBracket !== undefined) errors.push(`${path}: conflicting brackets`);
+  const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+  const slots = group.graphSlots;
+  if (slots !== undefined || group.status !== 'setup') {
+    if (!Array.isArray(slots) || slots.length !== graph.size) {
+      errors.push(`${path}.graphSlots: expected ${graph.size} slots`);
+    } else {
+      const assigned = new Set<string>();
+      slots.forEach((id, index) => {
+        if (id === null) return;
+        if (typeof id !== 'string' || !playerIds.has(id) || assigned.has(id)) {
+          errors.push(`${path}.graphSlots.${index}: unknown or duplicate player reference`);
+        } else assigned.add(id);
+      });
+    }
+  }
+  if (group.graphHistory !== undefined) {
+    validateArray(group, 'graphHistory', `${path}.graphHistory`, errors, (entry, key) => {
+      const record = asRecord(entry);
+      if (!record) { errors.push(`${key}: expected object`); return; }
+      for (const field of ['at', 'node', 'before', 'after']) requireString(record, field, `${key}.${field}`, errors);
+      if (!Array.isArray(record.cleared) || !record.cleared.every(id => typeof id === 'string')) {
+        errors.push(`${key}.cleared: expected string array`);
+      }
+    });
+  }
+  const seen = new Set<string>();
+  for (const match of asObjectArray(group.matches)) {
+    if (match.isPlayoff && match.bracketNodeId === undefined) continue;
+    const id = match.bracketNodeId;
+    const node = typeof id === 'string' && nodes.get(id);
+    const key = `${path}.matches.${String(match.id)}`;
+    if (!node || seen.has(node.id)) {
+      errors.push(`${key}.bracketNodeId: unknown or duplicate graph node`);
+      continue;
+    }
+    seen.add(node.id);
+    if (node.round !== match.round) errors.push(`${key}.round: inconsistent graph round`);
+    if (match.result === 'draw') errors.push(`${key}.result: graph match must have one winner`);
+  }
+}
+
 function validateGroup(value: unknown, path: string, errors: string[]): void {
   const group = asRecord(value);
   if (!group) {
@@ -165,7 +235,8 @@ function validateGroup(value: unknown, path: string, errors: string[]): void {
 
   requireString(group, 'id', `${path}.id`, errors);
   requireString(group, 'name', `${path}.name`, errors);
-  requireIntegerRange(group, 'totalRounds', `${path}.totalRounds`, 1, 20, errors);
+  const graphType = isGraphType(group.pairingType);
+  requireIntegerRange(group, 'totalRounds', `${path}.totalRounds`, 1, graphType ? 131072 : 20, errors);
   const totalRounds = typeof group.totalRounds === 'number' && Number.isInteger(group.totalRounds)
     ? group.totalRounds
     : 0;
@@ -209,6 +280,10 @@ function validateGroup(value: unknown, path: string, errors: string[]): void {
 
   const playerRecords = asObjectArray(group.players);
   const playerIds = validateUniqueIds(playerRecords, `${path}.players`, errors);
+  if (graphType) validateGraphGroup(group, path, playerIds, errors);
+  else if (group.graph !== undefined || group.graphSlots !== undefined) {
+    errors.push(`${path}.graph: invalid pairing type`);
+  }
   const matchRecords = asObjectArray(group.matches);
   validateUniqueIds(matchRecords, `${path}.matches`, errors);
   const bracketRecords = asObjectArray(group.playoffBrackets);
@@ -303,7 +378,7 @@ function validateGroup(value: unknown, path: string, errors: string[]): void {
       && (typeof match.playoffBracketId !== 'string' || !bracketIds.has(match.playoffBracketId))) {
       errors.push(`${matchPath}.playoffBracketId: unknown bracket reference`);
     }
-    if (match.bracketNodeId !== undefined && eliminationSlots.length === 0) {
+    if (!graphType && match.bracketNodeId !== undefined && eliminationSlots.length === 0) {
       errors.push(`${matchPath}.bracketNodeId: elimination bracket is missing`);
     }
   }

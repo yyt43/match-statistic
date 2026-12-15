@@ -1,4 +1,5 @@
 import { getDraftGroupNames, type MultiStageDraftStage } from './multiStage';
+import { validateGraph } from './matchGraph';
 import { getSameGroupMode, normalizeAdvancementPlan, normalizeSeatingPlan } from './advancementPlan';
 
 export type StageDraftIssueSeverity = 'error' | 'warning';
@@ -77,6 +78,16 @@ export function validateStageDrafts(
     }
 
     const downstream = downstreamIds(stages, stage, index);
+    if (stage.kind === 'double_elimination' || stage.kind === 'custom') {
+      if (!stage.graph) {
+        push('error', isEnglish ? 'Configure the match bracket.' : '请先配置对阵签表。');
+      } else {
+        if (stage.graph.size !== stage.playerCountPerGroup) {
+          push('error', isEnglish ? 'Bracket size must match the group size.' : '签位数量与每组人数不一致。');
+        }
+        validateGraph(stage.graph).forEach(message => push('error', message));
+      }
+    }
     // 新模型按「去向 → 选人条件」展开，旧规则已经归一化成同样结构。
     const rules = (normalizeAdvancementPlan(stage)?.slots ?? []).flatMap(slot =>
       slot.selectors.map(selector => ({ ...selector, targetStageId: slot.targetStageId }))
@@ -93,13 +104,25 @@ export function validateStageDrafts(
     const groupSize = knownGroupSize(stage);
     const claimedRanks = new Map<number, string[]>();
     rules.forEach(rule => {
+      if (rule.sourceGroupName && !getDraftGroupNames(stage).includes(rule.sourceGroupName)) {
+        push('error', isEnglish ? `Unknown source group: ${rule.sourceGroupName}` : `晋级条件引用了不存在的小组：${rule.sourceGroupName}`);
+      }
+      if (rule.outcome && !stage.graph?.nodes.some(node => node.id === rule.outcome?.node)) {
+        push('error', isEnglish ? `Unknown match: ${rule.outcome.node}` : `晋级条件引用了不存在的场次：${rule.outcome.node}`);
+      }
+      if (rule.perGroup !== undefined && (!Number.isInteger(rule.perGroup) || rule.perGroup < 1)) {
+        push('error', isEnglish ? 'The per-group limit must be a positive integer.' : '每组晋级上限必须是正整数。');
+      }
+      if ((rule.minLosses ?? 0) > (rule.maxLosses ?? Infinity) || (rule.minLosses ?? 0) < 0) {
+        push('error', isEnglish ? 'Invalid loss range.' : '负场区间无效。');
+      }
       const winsMode = rule.mode === 'wins';
       const from = Math.max(1, Math.floor(rule.fromRank) || 1);
       const to = Math.max(1, Math.floor(rule.toRank) || 1);
       const resolvedTargetId = rule.targetStageId
         || (downstream.length === 1 ? downstream[0] : '');
-      if (winsMode) {
-        if (rule.minWins === undefined && rule.maxWins === undefined) {
+      if (winsMode && !rule.outcome) {
+        if (rule.minWins === undefined && rule.maxWins === undefined && rule.minLosses === undefined && rule.maxLosses === undefined) {
           push(
             'warning',
             isEnglish
@@ -126,7 +149,7 @@ export function validateStageDrafts(
         }
         const resolvedTargetStage = stages.find(item => item.id === resolvedTargetId);
         if (
-          rule.take === undefined
+          rule.take === undefined && rule.perGroup === undefined
           && (stage.kind !== 'single_elimination' || resolvedTargetStage?.kind === 'single_elimination')
         ) {
           push(
@@ -136,7 +159,7 @@ export function validateStageDrafts(
               : '按胜场晋级的人数取决于赛果、不固定：下游赛段会按实际晋级人数生成名单与签表。需要固定人数时，可改用名次条件，或填写「跨组取」作为人数上限。'
           );
         }
-        if (rule.take !== undefined) {
+        if (rule.take !== undefined && !rule.qualificationPlayoff) {
           push(
             'warning',
             isEnglish
@@ -144,7 +167,7 @@ export function validateStageDrafts(
               : `「跨组取」最多保留 ${rule.take} 人：同胜场人数超过上限时，会按积分、胜率、对手胜率、最后按姓名排序后截断，同胜场的选手中可能有人被截掉。确认晋级前请在预览里核对名单。`
           );
         }
-      } else {
+      } else if (!rule.outcome) {
         if (from > to) {
           push(
             'error',
@@ -203,6 +226,7 @@ export function validateStageDrafts(
             : `${stageLabel(targetStage, isEnglish)}的名单来源还没有包含本赛段，确认晋级后会按结果覆盖它的名单。`
         );
       }
+      if (rule.outcome) return;
       if (winsMode) {
         const seTarget = stages.find(target => target.id === resolvedTargetId);
         if (rule.take === undefined && seTarget?.kind === 'single_elimination') {
@@ -257,8 +281,19 @@ export function validateStageDrafts(
         getDraftGroupNames(upstream).forEach(name => groupOwner.set(name, upstream));
       });
       const slots = new Map<number, number>();
+      const usedSources = new Set<string>();
       configuredSlots.forEach(seed => {
-        const owner = groupOwner.get(seed.sourceGroupName);
+        const owner = seed.sourceStageId
+          ? upstreamStages.find(item => item.id === seed.sourceStageId && getDraftGroupNames(item).includes(seed.sourceGroupName))
+          : groupOwner.get(seed.sourceGroupName);
+        const key = JSON.stringify([owner?.id, seed.sourceGroupName, seed.outcome?.node ?? seed.rank, seed.outcome?.result]);
+        if (usedSources.has(key) && (stage.graph || seed.outcome)) {
+          push('error', isEnglish ? 'A source occupies two slots.' : '同一来源不能重复落位。');
+        }
+        usedSources.add(key);
+        if (seed.outcome && !owner?.graph?.nodes.some(node => node.id === seed.outcome?.node)) {
+          push('error', isEnglish ? `Unknown upstream match: ${seed.outcome.node}` : `签位引用了不存在的上游场次：${seed.outcome.node}`);
+        }
         if (configuredSlots.length > 0 && !owner) {
           push(
             'error',
@@ -279,11 +314,13 @@ export function validateStageDrafts(
             );
           }
         }
-        if (seed.slot < 0) {
+        if (stage.graph && (seed.slot >= stage.graph.size || !Number.isInteger(seed.slot))) {
+          push('error', isEnglish ? 'Slot outside the bracket.' : '签位超出签表范围。');
+        } else if (seed.slot < 0) {
           push('error', isEnglish ? 'Bracket slot index must start at 1.' : '签表位置从第 1 位开始。');
         } else if (slots.has(seed.slot)) {
           push(
-            'warning',
+            stage.graph ? 'error' : 'warning',
             isEnglish
               ? `Bracket slot ${seed.slot + 1} is set twice; only the first entry is used.`
               : `签表第 ${seed.slot + 1} 位被设置了两遍，只有第一条生效。`

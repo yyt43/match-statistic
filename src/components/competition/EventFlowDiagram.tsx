@@ -97,6 +97,8 @@ function buildLevels(stages: EventFlowStage[], edges: FlowEdge[]): Map<string, n
 }
 
 function describeStageKind(kind: PairingType, isEnglish: boolean): string {
+  if (kind === 'custom') return isEnglish ? 'Custom bracket' : '自定义对阵';
+  if (kind === 'double_elimination') return isEnglish ? 'Double elimination' : '双败淘汰';
   return kind === 'single_elimination'
     ? (isEnglish ? 'Single elimination' : '单败淘汰')
     : (isEnglish ? 'Swiss' : '瑞士轮');

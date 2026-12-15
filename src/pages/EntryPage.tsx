@@ -152,6 +152,7 @@ export default function EntryPage() {
 
   const importedKindLabel = (competition: TournamentCompetition) => {
     const kind = getCompetitionKind(competition);
+    if (kind === 'poetry_cup_s4') return isEnglish ? 'Poetry Cup S4 preset' : '诗意杯 S4 预设';
     if (kind === 'poetry_cup_s3') return isEnglish ? 'Poetry Cup S3 preset' : '诗意杯 S3 预设';
     if (kind === 'multi_stage') return isEnglish ? 'Multi-stage event' : '多阶段赛事';
     return isEnglish ? 'Single-stage event' : '单阶段赛事';
@@ -218,8 +219,8 @@ export default function EntryPage() {
         ? 'Connect stages and decide how players advance between them.'
         : '组合多个赛段，设置选手的晋级去向和落位规则，适合小组赛、突围赛与淘汰赛等组合赛制。',
       highlights: isEnglish
-        ? ['Define stages, groups and advancement rules', 'Poetry Cup S3 and Resonance Cup presets']
-        : ['自定义赛段、小组与晋级规则', '内置诗意杯 S3 与共鸣杯预设'],
+        ? ['Define stages, groups and advancement rules', 'Poetry Cup S3, S4 and Resonance Cup presets']
+        : ['自定义赛段、小组与晋级规则', '内置诗意杯 S3、S4 与共鸣杯预设'],
     },
   ];
   const isBusy = loadStatus === 'loading' || isImporting;

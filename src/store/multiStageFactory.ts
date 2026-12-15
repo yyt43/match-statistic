@@ -9,8 +9,10 @@ import { createNewGroup, generateId } from './tournamentFactory';
 import { getDefaultPlayerFields, getParticipantCodePrefix } from '../utils/playerProfiles';
 import {
   POETRY_CUP_S3_NAME,
+  POETRY_CUP_S4_NAME,
   RESONANCE_CUP_NAME,
   createPoetryCupS3DraftStages,
+  createPoetryCupS4DraftStages,
   createResonanceCupDraftStages,
   getDraftGroupNames,
   type MultiStageDraftStage,
@@ -63,7 +65,10 @@ export function createMultiStageCompetition(
     const stageId = stage.id?.trim() || generateId();
     const groupCount = Math.max(1, Math.floor(stage.groupCount));
     const playerCount = Math.max(2, Math.floor(stage.playerCountPerGroup));
-    const rounds = Math.max(1, Math.floor(stage.rounds));
+    const graph = stage.kind === 'custom' || stage.kind === 'double_elimination' ? stage.graph : undefined;
+    const rounds = graph
+      ? graph.nodes.reduce((max, node) => Math.max(max, node.round), 1)
+      : Math.max(1, Math.floor(stage.rounds));
     const groupIds: string[] = [];
     const groupNames = getDraftGroupNames(stage);
 
@@ -84,13 +89,12 @@ export function createMultiStageCompetition(
         // 名单来自上游赛段时先留空，等晋级确认或裁判手动导入后再填充。
         players: stage.sourceStageIds?.length ? [] : group.players,
         plannedPlayerCount: playerCount,
-        totalRounds: stage.fixedRounds ?? group.totalRounds,
-        roundsLocked: stage.fixedRounds !== undefined,
-        roundGameTypes: fitRoundGameTypes(
-          stage.roundGameTypes,
-          stage.fixedRounds ?? group.totalRounds,
-          stage.gameType
-        ),
+        totalRounds: graph ? rounds : stage.fixedRounds ?? group.totalRounds,
+        roundsLocked: Boolean(graph) || stage.fixedRounds !== undefined,
+        ...(graph && { graph: structuredClone(graph) }),
+        roundGameTypes: graph
+          ? Array.from({ length: rounds }, (_, i) => graph.nodes.find(node => node.round === i + 1)?.gameType ?? stage.gameType)
+          : fitRoundGameTypes(stage.roundGameTypes, stage.fixedRounds ?? group.totalRounds, stage.gameType),
         tiebreakRules: stage.tiebreakRules ? [...stage.tiebreakRules] : group.tiebreakRules,
       });
       groupIds.push(group.id);
@@ -118,6 +122,7 @@ export function createMultiStageCompetition(
       name: stage.name.trim() || `赛段${stageIndex + 1}`,
       order: stageIndex + 1,
       kind: stage.kind,
+      ...(graph && { graph: structuredClone(graph) }),
       groupIds,
       sourceStageIds: stage.sourceStageIds?.length ? [...stage.sourceStageIds] : undefined,
       locked: options.locked,
@@ -178,4 +183,10 @@ export function createPoetryCupS3Competition(
     workflow: 'poetry_cup_s3',
     locked: true,
   });
+}
+
+export function createPoetryCupS4Competition(
+  name: string = POETRY_CUP_S4_NAME
+): TournamentCompetition {
+  return createMultiStageCompetition(name, createPoetryCupS4DraftStages(), { workflow: 'poetry_cup_s4' });
 }

@@ -161,6 +161,7 @@ export function createRoundActions(
     const original = get().competition;
     const originalIdx = original.currentGroupIndex;
     const originalGroup = original.groups[originalIdx];
+    if (originalGroup?.graph) return;
     // 录入完一轮结果后，签表会提前把下一轮对阵挂到 matches 里（currentRound 可能还没跟上）。
     // 这种情况只需要把视图切到那一轮，不应再尝试生成更多轮次。
     const nextRoundAlreadyExists = Boolean(
@@ -225,6 +226,7 @@ export function createRoundActions(
   generateNextRoundForGroup: (groupIdx: number) => {
     const original = get().competition;
     const originalGroup = original.groups[groupIdx];
+    if (originalGroup?.graph) return;
     const nextRoundAlreadyExists = Boolean(
       originalGroup
       && originalGroup.matches.some(match => match.round === originalGroup.currentRound + 1)
@@ -354,6 +356,7 @@ export function createRoundActions(
       set({ actionError: lockedMessage });
       return;
     }
+    if (competition.groups[idx]?.graph) return;
     const group = clearPlayoffs(competition.groups[idx]);
     if (group.currentRound <= 0) return;
 
@@ -427,6 +430,7 @@ export function createRoundActions(
       set({ actionError: lockedMessage });
       return;
     }
+    if (competition.groups[idx]?.graph) return;
     const group = clearPlayoffs(competition.groups[idx]);
     const currentRound = group.currentRound;
     if (currentRound <= 1) return;
@@ -507,6 +511,7 @@ export function createRoundActions(
       set({ actionError: lockedMessage });
       return;
     }
+    if (competition.groups[idx]?.graph) return;
     const group = clearPlayoffs(competition.groups[idx]);
     if (group.currentRound !== 1) return;
 
@@ -586,7 +591,7 @@ export function createRoundActions(
     const { competition } = get();
     const idx = groupIdx ?? competition.currentGroupIndex;
     const group = competition.groups[idx];
-    if (!group) return;
+    if (!group || group.graph) return;
     const lockedMessage = getStageResultLockMessage(competition, group.stageId);
     if (lockedMessage) {
       set({ actionError: lockedMessage });
@@ -619,7 +624,7 @@ export function createRoundActions(
     const { competition } = get();
     const idx = groupIdx ?? competition.currentGroupIndex;
     const group = competition.groups[idx];
-    if (!group || group.status !== 'completed') return;
+    if (!group || group.graph || group.status !== 'completed') return;
     const lockedMessage = getStageResultLockMessage(competition, group.stageId);
     if (lockedMessage) {
       set({ actionError: lockedMessage });

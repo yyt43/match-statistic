@@ -3,7 +3,7 @@ import { useLanguagePreference } from '../../i18n/context';
 import { useTournamentStore } from '../../store/useTournamentStore';
 import { buildFinalStandings } from '../../utils/advancement';
 
-/** 淘汰赛最终名次：冠军、亚军、四强、八强……按档位展示。 */
+/** 图赛最终名次：冠军、亚军、四强、八强……按档位展示。 */
 export function FinalStandingsPanel() {
   const competition = useTournamentStore(state => state.competition);
   const { language } = useLanguagePreference();

@@ -5,6 +5,7 @@ import { getDefaultTiebreakTemplate, normalizeTiebreakRules } from '../utils/tie
 import { getDefaultPlayerFields, getPlayerSchemaId } from '../utils/playerProfiles';
 
 export function buildRankedGroup(group: TournamentGroup): TournamentGroup {
+  if (group.graph) return group;
   const updatedPlayers = calculateAllWinRates(group.players, group.matches, group.gameType);
   const rankedPlayers = getRankedPlayers(
     updatedPlayers,

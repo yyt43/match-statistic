@@ -1,0 +1,5 @@
+import { describe, expect, it } from 'vitest';
+import { generateDouble, validateGraph, resolveGraph } from './matchGraph';
+import type { Player, TournamentGroup } from '../types';
+const player=(id:string):Player=>({id,name:id,points:0,wins:0,losses:0,totalGames:0,wonGames:0,winRate:0,opponentWinRate:0,opponentOpponentWinRate:0,gameWinRate:0,opponentGameWinRate:0,playedAgainst:[]});
+describe('matchGraph',()=>{it('generates a valid graph',()=>{const g=generateDouble(8); expect(validateGraph(g)).toEqual([]);});it('resolves ready matches and byes',()=>{const g=generateDouble(4); const group:TournamentGroup={id:'g',name:'g',currentRound:0,totalRounds:0,status:'in_progress',pairingType:'double_elimination',gameType:'bo3',players:['a','b','c','d'].map(player),matches:[],createdAt:'',graph:g,graphSlots:['a','b','c','d']}; const out=resolveGraph(group); expect(out.matches.length).toBeGreaterThan(0); expect(out.matches.every(m=>m.bracketNodeId)).toBe(true);});it('rejects malformed unknown data',()=>{expect(validateGraph({size:4,nodes:[null]} as unknown as ReturnType<typeof generateDouble>).length).toBeGreaterThan(0);});});
