@@ -1,5 +1,6 @@
 import type {
   GameType,
+  GraphOutcome,
   Player,
   StageAdvancementPairing,
   StageAdvancementPreview,
@@ -22,6 +23,15 @@ import {
   normalizeSeatingPlan,
 } from './advancementPlan';
 import { getEliminationBracketRounds } from './elimination';
+import { graphRanks } from './matchGraph';
+
+function outcomePlayer(group: TournamentGroup, outcome: GraphOutcome): string | undefined {
+  const match = group.matches.find(item => item.bracketNodeId === outcome.node);
+  if (!match || (match.result !== 'player1' && match.result !== 'player2')) return undefined;
+  if (match.isBye && outcome.result === 'loser') return undefined;
+  return (match.result === 'player1') === (outcome.result === 'winner')
+    ? match.player1Id : match.player2Id;
+}
 
 /**
  * 单败淘汰的轮数跟着实际签表大小走：晋级人数少于计划人数时（例如预计 11 人、实际只有 7 人），
@@ -325,7 +335,7 @@ function getNonEliminationTargetGroups(
   return targetStage.groupIds
     .map(groupId => competition.groups.find(group => group.id === groupId))
     .filter((group): group is TournamentGroup => Boolean(group))
-    .filter(group => group.pairingType !== 'single_elimination');
+    .filter(group => group.pairingType !== 'single_elimination' && !group.graph);
 }
 
 /**
@@ -663,7 +673,8 @@ function collectPlanSeats(
   competition: TournamentCompetition,
   sourceStage: TournamentStage,
   targets: TournamentStage[],
-  language: AppLanguage
+  language: AppLanguage,
+  qualification: string[]
 ): { pending: PendingSeat[]; errors: string[]; stats: StageAdvancementSelectionStat[] } {
   const plan = normalizeAdvancementPlan(sourceStage);
   const groups = getStageGroups(competition, sourceStage);
@@ -671,6 +682,7 @@ function collectPlanSeats(
   const errors: string[] = [];
   const stats: StageAdvancementSelectionStat[] = [];
   const claimed = new Set<string>();
+  const rankings = groups.map(group => ({ group, players: getRankedPlayers(group), ranks: group.graph ? graphRanks(group) : undefined }));
 
   if (!plan || plan.slots.length === 0) {
     return { pending, errors: ['该赛段没有配置晋级规则。'], stats };
@@ -688,32 +700,52 @@ function collectPlanSeats(
       const from = Math.max(1, Math.floor(selector.fromRank));
       const to = Math.max(from, Math.floor(selector.toRank));
       const candidates: CandidateSeat[] = [];
-      for (const group of groups) {
-        const ranking = getRankedPlayers(group);
-        const rankSpan: number[] = [];
-        if (winsMode) {
-          // 按胜场选人：覆盖全组，名次区间只作为占位被忽略。
-          for (let rank = 1; rank <= ranking.length; rank += 1) rankSpan.push(rank);
-        } else {
-          for (let rank = from; rank <= to; rank += 1) rankSpan.push(rank);
-        }
-        for (const rank of rankSpan) {
-          const player = ranking[rank - 1];
-          if (!player || claimed.has(player.id)) continue;
+      const eligible: CandidateSeat[] = [];
+      const contested = new Set<CandidateSeat>();
+      for (const { group, players, ranks } of rankings) {
+        if (selector.sourceGroupName && group.name !== selector.sourceGroupName) continue;
+        const outcomeId = selector.outcome && outcomePlayer(group, selector.outcome);
+        const local: CandidateSeat[] = [];
+        for (const [index, player] of players.entries()) {
+          if (claimed.has(player.id) || (selector.outcome && player.id !== outcomeId)) continue;
           if (selector.minWins !== undefined && player.wins < selector.minWins) continue;
           if (selector.maxWins !== undefined && player.wins > selector.maxWins) continue;
-          candidates.push({ player, group, rank });
+          if (selector.minLosses !== undefined && player.losses < selector.minLosses) continue;
+          if (selector.maxLosses !== undefined && player.losses > selector.maxLosses) continue;
+          const rank = ranks?.get(player.id) ?? index + 1;
+          if (!winsMode && !selector.outcome && rank < from) continue;
+          local.push({ player, group, rank });
+        }
+        // 每组先按原排名截取，再应用跨组上限；同胜跨名次上界也属于资格线。
+        local.sort((a, b) => a.rank - b.rank);
+        const within = local.filter(item => winsMode || selector.outcome || item.rank <= to);
+        candidates.push(...within);
+        const selected = within.slice(0, selector.perGroup);
+        eligible.push(...selected);
+        const last = selected.at(-1);
+        if (selector.qualificationPlayoff && last) {
+          for (const item of local.slice(selected.length)) {
+            if (item.player.wins === last.player.wins) contested.add(item);
+          }
         }
       }
-      // 按胜场选人时，候选顺序也要按胜场排（名次在单败淘汰里可能并列）。
-      if (winsMode) candidates.sort(compareCandidates);
       const take = selector.take === undefined ? undefined : Math.max(0, Math.floor(selector.take));
-      const chosen = take === undefined
-        ? candidates
-        : [...candidates].sort(compareCandidates).slice(0, take);
-      const chosenIds = new Set(chosen.map(candidate => candidate.player.id));
-      const droppedCandidates = candidates.filter(candidate => !chosenIds.has(candidate.player.id));
-      const boundaryWins = chosen.length > 0 ? chosen[chosen.length - 1].player.wins : undefined;
+      if (winsMode || take !== undefined) eligible.sort(compareCandidates);
+      const chosen = eligible.slice(0, take);
+      const droppedCandidates = eligible.slice(chosen.length);
+      const boundaryWins = chosen.at(-1)?.player.wins;
+      if (selector.qualificationPlayoff) {
+        for (const item of droppedCandidates) {
+          if (item.player.wins === boundaryWins) contested.add(item);
+        }
+        if (contested.size) {
+          const names = [...contested].map(item => `${item.group.name} ${item.player.name}`).join('、');
+          qualification.push(message(language,
+            `「${target.name}」有同胜场选手跨资格线（线外：${names}），请安排资格加赛并由裁判确认名单。`,
+            `Tied players at the qualification cut for ${target.name} (outside: ${names}). Play a qualifier and confirm the roster.`
+          ));
+        }
+      }
       stats.push({
         slotId: slot.id,
         selectorIndex: slot.selectors.indexOf(selector) + 1,
@@ -722,8 +754,8 @@ function collectPlanSeats(
         mode: winsMode ? 'wins' : 'rank',
         matched: candidates.length,
         taken: chosen.length,
-        dropped: droppedCandidates.length,
-        tieDropped: winsMode && boundaryWins !== undefined
+        dropped: candidates.length - chosen.length,
+        tieDropped: selector.qualificationPlayoff ? contested.size : winsMode && boundaryWins !== undefined
           ? droppedCandidates.filter(candidate => candidate.player.wins === boundaryWins).length
           : 0,
       });
@@ -1026,6 +1058,7 @@ function resolveForwardTargetId(
 }
 
 interface SeatingOptions {
+  competition: TournamentCompetition;
   /** fillPolicy=advance：本赛段里配不成对的选手直接送往下游赛段，不在本赛段轮空。 */
   forwardSinglesTo?: string;
   /** 收集被直接送往下游的席位，由调用方并进下游赛段的席位里重排一次。 */
@@ -1036,7 +1069,7 @@ interface SeatingOptions {
 function applySeatingForTarget(
   targetStage: TournamentStage,
   pending: PendingSeat[],
-  options: SeatingOptions = {}
+  options: SeatingOptions
 ): {
   seats: StageAdvancementSeat[];
   pairings: StageAdvancementPairing[];
@@ -1057,13 +1090,20 @@ function applySeatingForTarget(
 
   if (seating.mode === 'fixedSlots') {
     const rules = [...(seating.slots ?? [])].sort((a, b) => a.slot - b.slot);
-    const lookup = new Map<string, StageAdvancementSeat>();
-    pending.forEach(entry => lookup.set(`${keyOf(entry.seat)}:${rankOf(entry.seat)}`, entry.seat));
+    const groups = new Map(options.competition.groups.map(group => [group.id, group]));
     const usedSlots = new Set<number>();
     const reservedSlots = new Set<number>();
     const consumed = new Set<StageAdvancementSeat>();
     for (const rule of rules) {
-      const seat = lookup.get(`${rule.sourceGroupName}:${rule.rank}`);
+      const seat = pending.find(({ seat: candidate }) => {
+        if (rule.sourceStageId && candidate.sourceStageId !== rule.sourceStageId) return false;
+        if (rule.outcome) {
+          const group = groups.get(candidate.sourceGroupId);
+          return group && (!rule.sourceGroupName || group.name === rule.sourceGroupName)
+            && outcomePlayer(group, rule.outcome) === candidate.playerId;
+        }
+        return keyOf(candidate) === rule.sourceGroupName && rankOf(candidate) === rule.rank;
+      })?.seat;
       if (!seat) {
         unresolvedSlots += 1;
         reservedSlots.add(rule.slot);
@@ -1224,6 +1264,7 @@ function computePlanBasedAdvancement(
   const warnings: string[] = [];
   const errors: string[] = [];
   let pending: PendingSeat[] = [];
+  const qualification: string[] = [];
   let selectionStats: StageAdvancementSelectionStat[] = [];
 
   if (getSameGroupMode(seating) === 'rankPairs') {
@@ -1240,7 +1281,7 @@ function computePlanBasedAdvancement(
       });
     });
   } else {
-    const collected = collectPlanSeats(competition, sourceStage, targets, language);
+    const collected = collectPlanSeats(competition, sourceStage, targets, language, qualification);
     pending = collected.pending;
     errors.push(...collected.errors);
     selectionStats = collected.stats;
@@ -1264,6 +1305,7 @@ function computePlanBasedAdvancement(
     acceptForwarded: boolean
   ): void => {
     const seated = applySeatingForTarget(target, entries, {
+      competition,
       forwardSinglesTo: acceptForwarded
         ? resolveForwardTargetId(competition, target, targets)
         : undefined,
@@ -1322,8 +1364,9 @@ function computePlanBasedAdvancement(
     seats,
     breakoutPairings: pairings,
     selectionStats,
+    qualificationRequired: qualification.length > 0,
     errors: [...errors, ...validateAdvancementSeats(competition, seats, language)],
-    warnings: [...preview.warnings, ...warnings],
+    warnings: [...preview.warnings, ...warnings, ...qualification],
   };
 }
 
@@ -1550,7 +1593,15 @@ function materializeTargetStage(
     .flatMap(record => record.seats)
     .filter(seat => seat.targetStageId === targetStage.id)
     .sort((a, b) => (a.targetSlot ?? 999) - (b.targetSlot ?? 999));
-  if (seats.length === 0) return { competition, errors: [] };
+  if (seats.length === 0 && !targetStage.graph) return { competition, errors: [] };
+  if (targetStage.graph) {
+    const errors = validateAdvancementSeats(competition, seats, language);
+    const size = targetStage.graph.size;
+    if (seats.length > size || seats.some(({ targetSlot: n }) => n !== undefined && (!Number.isInteger(n) || n < 0 || n >= size))) {
+      errors.push(message(language, '签位超出签表容量。', 'Slot exceeds graph size.'));
+    }
+    if (errors.length) return { competition, errors };
+  }
 
   const blockedGroups = getBlockedTargetGroups(competition, targetStage);
   if (blockedGroups.length > 0) {
@@ -1610,6 +1661,10 @@ function materializeTargetStage(
       playedAgainst: [...player.playedAgainst],
     }));
     const groupSlots = [...slots];
+    const graph = group.graph ?? targetStage.graph;
+    if (graph && highestSlot >= graph.size) {
+      return { competition, errors: [message(language, '签位超出签表容量。', 'Slot exceeds graph size.')] };
+    }
     const isElimination = group.pairingType === 'single_elimination';
     // 淘汰赛轮数：用户显式设置（roundsLocked / fixedRounds）时以设置为准，
     // 例如 16 人签表只打 1 轮取前 8 晋级；但实际到达人数撑不满时以签表上限为准，
@@ -1621,6 +1676,7 @@ function materializeTargetStage(
     groups[groupIndex] = {
       ...group,
       players: groupPlayers,
+      ...(graph ? { graph, graphSlots: Array.from({ length: graph.size }, (_, i) => slotIds.get(i) ?? null) } : {}),
       matches: [],
       status: 'setup',
       currentRound: 0,
@@ -1648,7 +1704,21 @@ export function confirmStageAdvancement(
   preview: StageAdvancementPreview,
   language: AppLanguage = 'zh'
 ): TournamentCompetition {
-  if (preview.errors.length > 0 || preview.seats.length === 0) return competition;
+  if (preview.errors.length || (!preview.seats.length && !preview.reason?.trim())) return competition;
+  const latest = computeStageAdvancement(competition, preview.sourceStageId, language);
+  const legacyRecord = competition.format !== 'multi_stage' && !latest.targetStageIds.length
+    && preview.seats.every(seat => !seat.targetStageId);
+  if (latest.errors.length && !legacyRecord) return competition;
+  if ((latest.qualificationRequired || preview.qualificationRequired) && !preview.reason?.trim()) return competition;
+  const seen = new Set<string>();
+  const seats: StageAdvancementSeat[] = [];
+  for (const seat of preview.seats) {
+    if (seat.sourceStageId !== preview.sourceStageId) return competition;
+    if (!legacyRecord && (!seat.targetStageId || !latest.targetStageIds.includes(seat.targetStageId))) return competition;
+    if (seen.has(seat.playerId)) continue;
+    seen.add(seat.playerId);
+    seats.push({ ...seat });
+  }
 
   // 该赛段已确认晋级且下游已有赛果：重复确认会覆盖下游数据，直接拒绝。
   if (isStageResultLocked(competition, preview.sourceStageId)) return competition;
@@ -1657,7 +1727,7 @@ export function confirmStageAdvancement(
     id: generateId(),
     sourceStageId: preview.sourceStageId,
     confirmedAt: new Date().toISOString(),
-    seats: preview.seats.map(seat => ({ ...seat })),
+    seats,
     breakoutPairings: preview.breakoutPairings.map(pairing => ({ ...pairing })),
     reason: preview.reason,
   };
@@ -1668,9 +1738,11 @@ export function confirmStageAdvancement(
     ...competition,
     stageAdvancements: [...records, record],
   };
-  for (const targetStageId of preview.targetStageIds) {
+  for (const targetStageId of latest.targetStageIds) {
     const targetStage = next.stages?.find(stage => stage.id === targetStageId);
     if (!targetStage) continue;
+    const sourceStage = next.stages?.find(stage => stage.id === preview.sourceStageId);
+    if (sourceStage && targetStage.groupIds.some(id => sourceStage.groupIds.includes(id))) return competition;
     const materialized = materializeTargetStage(next, targetStage, language);
     // 有小组无法安全覆盖时整次确认作废，保持原赛事不变。
     if (materialized.errors.length > 0) return competition;
@@ -1701,6 +1773,7 @@ export function revertStageAdvancement(
           status: 'setup' as const,
           currentRound: 0,
           eliminationBracket: undefined,
+          graphSlots: undefined,
         }
       : group
   );
@@ -1726,11 +1799,27 @@ export function buildFinalStandings(
   // 只认有固定签位的淘汰赛赛段，且必须已经打完签表最后一轮，避免小组赛阶段就报出"最终名次"。
   const playoffStage = [...stages].reverse().find(stage =>
     (stage.seedRules?.length ?? 0) > 0
-    || getStageGroups(competition, stage).some(group => group.eliminationBracket)
+    || getStageGroups(competition, stage).some(group => group.eliminationBracket || group.graph)
   );
   if (!playoffStage) return [];
 
-  const group = getStageGroups(competition, playoffStage).find(item => item.eliminationBracket);
+  const group = getStageGroups(competition, playoffStage).find(item => item.eliminationBracket || item.graph);
+  if (group?.graph) {
+    if (group.status !== 'completed') return [];
+    const ranks = graphRanks(group);
+    const places = new Map<number, FinalStandingPlace['players']>();
+    for (const player of group.players) {
+      const rank = ranks.get(player.id);
+      if (rank === undefined) continue;
+      const entries = places.get(rank) ?? [];
+      entries.push({ name: player.name, participantCode: player.participantCode, groupName: group.name });
+      places.set(rank, entries);
+    }
+    return [...places].sort(([a], [b]) => a - b).map(([rank, players]) => ({
+      place: players.length > 1 ? `${rank}-${rank + players.length - 1}` : String(rank),
+      players,
+    }));
+  }
   if (!group) return [];
 
   const decidedMatches = group.matches.filter(match => match.round > 0);

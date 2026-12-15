@@ -21,7 +21,7 @@ import type {
   SameGroupMode,
   SeatingMode,
   StageAdvancementPlan,
-  StageSeedRule,
+  GraphOutcome,
 } from '../types';
 import { useLanguagePreference } from '../i18n/context';
 import { useTournamentStore } from '../store/useTournamentStore';
@@ -31,6 +31,8 @@ import {
   RESONANCE_CUP_NAME,
   createPoetryCupS3DraftStages,
   createResonanceCupDraftStages,
+  createPoetryCupS4DraftStages,
+  POETRY_CUP_S4_NAME,
   getDraftGroupNames,
   type MultiStageDraftStage,
 } from '../utils/multiStage';
@@ -51,6 +53,10 @@ import { SetupPageHeader } from '../components/common/SetupPageHeader';
 import { StorageBanner } from '../components/common/StorageBanner';
 import { WriterLockBanner } from '../components/common/WriterLockBanner';
 import { EventFlowDiagram } from '../components/competition/EventFlowDiagram';
+import { GraphEditor, OutcomeSelect } from '../components/competition/GraphEditor';
+import { generateDouble } from '../utils/matchGraph';
+
+type DraftSeed = { sourceGroupName: string; rank: number; targetSlot: number; sourceStageId?: string; outcome?: GraphOutcome };
 
 const HelpPage = lazy(() => import('../components/help/HelpPage').then(module => ({ default: module.HelpPage })));
 
@@ -76,6 +82,7 @@ function fitRoundGameTypes(
 }
 
 function effectiveRounds(stage: MultiStageDraftStage): number {
+  if (stage.graph) return stage.graph.nodes.reduce((max, node) => Math.max(max, node.round), 1);
   if (stage.fixedRounds !== undefined) return stage.fixedRounds;
   return stage.kind === 'single_elimination'
     ? getSingleEliminationRounds(stage.playerCountPerGroup)
@@ -284,7 +291,7 @@ export default function MultiStageSetup() {
   const [nameInput, setNameInput] = useState('新建赛事');
   const [stages, setStages] = useState<MultiStageDraftStage[]>(() => [createDefaultStageDraft(1)]);
   // 预设只影响草稿内容；套用后仍可在下面逐项修改。
-  const [preset, setPreset] = useState<'blank' | 'poetry_cup_s3' | 'resonance_cup'>('blank');
+  const [preset, setPreset] = useState<'blank' | 'poetry_cup_s3' | 'resonance_cup' | 'poetry_cup_s4'>('blank');
   // 已有赛事（存档或内存中）时，开始搭建会覆盖它，需要二次确认。
   const [hasSavedEvent, setHasSavedEvent] = useState(false);
   const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
@@ -333,6 +340,19 @@ export default function MultiStageSetup() {
     setStages(current => current.map(stage => {
       if (stage.id !== stageId) return stage;
       const next = { ...stage, ...patch };
+      if (next.kind === 'double_elimination' || next.kind === 'custom') {
+        const size = next.playerCountPerGroup;
+        if (!next.graph || stage.kind !== next.kind) {
+          next.graph = next.kind === 'double_elimination' ? generateDouble(size) : { size, nodes: [] };
+        } else if (size !== next.graph.size) {
+          next.graph = { ...next.graph, size };
+        }
+        const rounds = effectiveRounds(next);
+        return { ...next, rounds, fixedRounds: undefined,
+          roundGameTypes: Array.from({ length: rounds }, (_, i) => next.graph?.nodes.find(n => n.round === i + 1)?.gameType ?? next.gameType),
+        };
+      }
+      next.graph = undefined;
       const length = effectiveRounds(next);
       return {
         ...next,
@@ -348,6 +368,7 @@ export default function MultiStageSetup() {
     setStages(current => {
       let changed = false;
       const next = current.map(stage => {
+        if (stage.graph) return stage;
         const auto = autoRounds(stage, current);
         const maxRounds = stage.kind === 'single_elimination'
           ? Math.max(1, auto)
@@ -463,9 +484,9 @@ export default function MultiStageSetup() {
     const sameGroupMode = getSameGroupMode(seating);
     const seatingPairs = sameGroupMode === 'rankPairs' ? seating.pairs ?? [] : [];
     const seatingSlots = seating.mode === 'fixedSlots' ? seating.slots ?? [] : [];
-    const upstreamGroupNames = Array.from(
-      new Set(upstreamStagesOf(target, stages).flatMap(item => getDraftGroupNames(item)))
-    );
+    const upstream = upstreamStagesOf(target, stages);
+    const owners = upstream.flatMap(stage => getDraftGroupNames(stage).map(name => ({ stage, name })));
+    const upstreamGroupNames = owners.map(item => item.name);
 
     return (
       <div className="space-y-3">
@@ -597,19 +618,19 @@ export default function MultiStageSetup() {
               <div key={`seed-${seedIndex}`} className="flex flex-wrap items-center gap-1.5 text-sm text-slate-400">
                 {upstreamGroupNames.length > 0 ? (
                   <select
-                    value={rule.sourceGroupName}
-                    onChange={event => updateSeedRules(target.id, rules => rules.map((item, index) =>
-                      index === seedIndex ? { ...item, sourceGroupName: event.target.value } : item
-                    ))}
+                    value={owners.findIndex(o => o.name === rule.sourceGroupName && (!rule.sourceStageId || rule.sourceStageId === o.stage.id))}
+                    onChange={event => {
+                      const owner = owners[Number(event.target.value)];
+                      updateSeedRules(target.id, rules => rules.map((item, index) => index === seedIndex
+                        ? { ...item, sourceGroupName: owner.name, sourceStageId: owner.stage.id, outcome: undefined } : item));
+                    }}
                     aria-label={isEnglish ? `Pinned slot ${seedIndex + 1} source group` : `固定签位第${seedIndex + 1}位的来源小组`}
                     className={fieldClass}
                   >
-                    {upstreamGroupNames.map(name => (
-                      <option key={name} value={name}>{name}</option>
+                    <option disabled value={-1}>{rule.sourceGroupName}</option>
+                    {owners.map(({ stage, name }, i) => (
+                      <option key={i} value={i}>{stage.name} · {name}</option>
                     ))}
-                    {!upstreamGroupNames.includes(rule.sourceGroupName) && (
-                      <option value={rule.sourceGroupName}>{rule.sourceGroupName}</option>
-                    )}
                   </select>
                 ) : (
                   // 目标赛段还没声明来源小组时，允许手动填写小组名，避免固定签位表无处可填。
@@ -623,6 +644,11 @@ export default function MultiStageSetup() {
                     className={fieldClass + ' w-28'}
                   />
                 )}
+                <OutcomeSelect en={isEnglish} value={rule.outcome}
+                  label={isEnglish ? `Pinned slot ${seedIndex + 1} outcome` : `固定签位第${seedIndex + 1}位的场次来源`}
+                  graph={owners.find(o => o.name === rule.sourceGroupName && (!rule.sourceStageId || rule.sourceStageId === o.stage.id))?.stage.graph}
+                  onChange={outcome => updateSeedRules(target.id, rules => rules.map((item, i) => i === seedIndex ? { ...item, outcome } : item))} />
+                {!rule.outcome && <>
                 <span>{isEnglish ? 'rank' : '第'}</span>
                 <NumberField
                   value={rule.rank}
@@ -633,6 +659,7 @@ export default function MultiStageSetup() {
                   ))}
                   ariaLabel={isEnglish ? `Pinned slot ${seedIndex + 1} source rank` : `固定签位第${seedIndex + 1}位的来源名次`}
                 />
+                </>}
                 <span className="text-slate-400">→</span>
                 <span>{isEnglish ? 'slot' : '签位'}</span>
                 <NumberField
@@ -828,23 +855,21 @@ export default function MultiStageSetup() {
   /** 签表对位：来源小组的第几名站到签表第几位。 */
   const updateSeedRules = (
     stageId: string,
-    updater: (rules: StageSeedRule[]) => StageSeedRule[]
+    updater: (rules: DraftSeed[]) => DraftSeed[]
   ) => {
     updateSeating(stageId, stage => {
       const current = normalizeSeatingPlan(stage);
       const rules = current.mode === 'fixedSlots' ? current.slots ?? [] : [];
       const next = updater(rules.map(rule => ({
-        sourceGroupName: rule.sourceGroupName,
-        rank: rule.rank,
+        ...rule,
         targetSlot: rule.slot,
       }))).sort((a, b) => a.targetSlot - b.targetSlot);
       return {
         mode: 'fixedSlots',
         sameGroup: 'none',
         slots: next.map(rule => ({
-          sourceGroupName: rule.sourceGroupName,
-          rank: rule.rank,
-          slot: rule.targetSlot,
+          sourceGroupName: rule.sourceGroupName, sourceStageId: rule.sourceStageId,
+          outcome: rule.outcome, rank: rule.rank, slot: rule.targetSlot,
         })),
       };
     });
@@ -884,13 +909,18 @@ export default function MultiStageSetup() {
   const canStartEvent = !hasInvalidStage && ruleErrors.length === 0;
 
   /** 切换起点：空白搭建或套用赛事预设；预设只是填充草稿，套用后仍可逐项修改。 */
-  const applyPreset = (next: 'blank' | 'poetry_cup_s3' | 'resonance_cup') => {
+  const applyPreset = (next: 'blank' | 'poetry_cup_s3' | 'resonance_cup' | 'poetry_cup_s4') => {
     setPreset(next);
     // 换起点后所有赛段先收起，只显示摘要行，方便整体浏览。
     setExpandedStageIds(new Set());
     if (next === 'poetry_cup_s3') {
       setStages(createPoetryCupS3DraftStages());
       setNameInput(current => (current.trim() && current !== '新建赛事' ? current : POETRY_CUP_S3_NAME));
+      return;
+    }
+    if (next === 'poetry_cup_s4') {
+      setStages(createPoetryCupS4DraftStages());
+      setNameInput(current => (current.trim() && current !== '新建赛事' ? current : POETRY_CUP_S4_NAME));
       return;
     }
     if (next === 'resonance_cup') {
@@ -909,6 +939,7 @@ export default function MultiStageSetup() {
       stages,
       preset === 'poetry_cup_s3'
         ? { workflow: 'poetry_cup_s3' }
+        : preset === 'poetry_cup_s4' ? { workflow: 'poetry_cup_s4' }
         : preset === 'resonance_cup'
           ? { workflow: 'resonance_cup' }
           : {}
@@ -960,6 +991,7 @@ export default function MultiStageSetup() {
                 { id: 'blank' as const, label: isEnglish ? 'Blank setup' : '空白搭建' },
                 { id: 'poetry_cup_s3' as const, label: isEnglish ? 'Poetry Cup S3 preset' : '诗意杯 S3 预设' },
                 { id: 'resonance_cup' as const, label: isEnglish ? 'Resonance Cup preset' : '共鸣杯预设' },
+                { id: 'poetry_cup_s4' as const, label: isEnglish ? 'Poetry Cup S4 preset' : '诗意杯 S4 预设' },
               ]).map(option => (
                 <button
                   key={option.id}
@@ -1035,7 +1067,9 @@ export default function MultiStageSetup() {
             // 单赛段时始终展开，多赛段默认收起成摘要行。
             const isExpanded = expandedStageIds.has(stage.id) || stages.length === 1;
             const receivesAdvancers = upstreamStagesOf(stage, stages).length > 0;
-            const formatLabel = stage.kind === 'single_elimination'
+            const formatLabel = stage.kind === 'double_elimination' ? (isEnglish ? 'Double elimination' : '双败淘汰')
+              : stage.kind === 'custom' ? (isEnglish ? 'Custom bracket' : '自定义签表')
+              : stage.kind === 'single_elimination'
               ? (isEnglish ? 'Single elimination' : '单败淘汰')
               : (isEnglish ? 'Swiss' : '瑞士轮');
             const sizeLabel = receivesAdvancers
@@ -1145,6 +1179,8 @@ export default function MultiStageSetup() {
                   {([
                     { kind: 'swiss' as PairingType, label: isEnglish ? 'Swiss' : '瑞士轮' },
                     { kind: 'single_elimination' as PairingType, label: isEnglish ? 'Single elimination' : '单败淘汰' },
+                { kind: 'double_elimination' as PairingType, label: isEnglish ? 'Double elimination' : '双败淘汰' },
+                { kind: 'custom' as PairingType, label: isEnglish ? 'Custom graph' : '自定义签表' },
                   ]).map(option => (
                     <button
                       key={option.kind}
@@ -1175,7 +1211,7 @@ export default function MultiStageSetup() {
 
                   <label className="flex flex-col gap-1">
                     <span className="text-xs text-slate-400">{isEnglish ? 'Players / group' : '每组人数'}</span>
-                    {stage.sourceStageIds?.length ? (
+                    {stage.sourceStageIds?.length && !stage.graph ? (
                       <span
                         className="flex min-h-10 items-center text-sm text-slate-400"
                         title={(() => {
@@ -1202,6 +1238,7 @@ export default function MultiStageSetup() {
                     )}
                   </label>
 
+                  {!stage.graph && <>
                   <label className="flex flex-col gap-1">
                     <span
                       className="text-xs text-slate-400"
@@ -1270,6 +1307,7 @@ export default function MultiStageSetup() {
                       </span>
                     )}
                   </label>
+                  </>}
                 </div>
               </div>
 
@@ -1278,6 +1316,7 @@ export default function MultiStageSetup() {
                 <span className="text-sm font-semibold text-slate-100">
                   {isEnglish ? 'Stage relationships' : '赛段关系'}
                 </span>
+                {(stage.kind === 'double_elimination' || stage.kind === 'custom') && stage.graph && <GraphEditor graph={stage.graph} gameType={stage.gameType} en={isEnglish} onChange={graph => updateStage(stage.id, { graph })} />}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <span className="text-xs text-slate-400">
@@ -1347,6 +1386,7 @@ export default function MultiStageSetup() {
               )}
 
               {/* 赛段内规则：轮次局制、跨组配对与签表对位 */}
+              {!stage.graph && (
               <div className="space-y-3 border-t border-slate-700/50 pt-4">
                 <span className="text-sm font-semibold text-slate-100">
                   {isEnglish ? 'In-stage rules' : '赛段内规则'}
@@ -1391,6 +1431,7 @@ export default function MultiStageSetup() {
                 </details>
 
               </div>
+              )}
 
               {laterStages.length > 0 && (
               <div className="space-y-3 border-t border-slate-700/50 pt-4">
@@ -1454,12 +1495,14 @@ export default function MultiStageSetup() {
                       const winsMode = selector.mode === 'wins';
                       // 淘汰赛按「淘汰轮次」，其它赛制（瑞士轮等）就是按胜场数。
                       const eliminationSource = stage.kind === 'single_elimination';
+                      const edit = (patch: Partial<AdvanceSelector>) => updateSelector(stage.id, slot.id, selectorIndex, patch);
                       return (
                         <div
                           key={`${slot.id}-selector-${selectorIndex}`}
                           className="border-t border-slate-700/50 py-2"
                         >
                           <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-400">
+                            {!selector.outcome && <>
                             <span>{isEnglish ? 'Pick' : '选人'}</span>
                             <div className="flex min-w-0 max-w-full flex-wrap gap-1">
                               <button
@@ -1532,6 +1575,7 @@ export default function MultiStageSetup() {
                                 />
                               </>
                             )}
+                            </>}
 
                             <span
                               title={isEnglish
@@ -1557,6 +1601,24 @@ export default function MultiStageSetup() {
                             >
                               {isEnglish ? 'Remove' : '删除'}
                             </button>
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                            <select className={fieldClass} value={selector.sourceGroupName ?? ''}
+                              aria-label={isEnglish ? 'Source group' : '限定来源小组'} onChange={e => edit({ sourceGroupName: e.target.value || undefined })}>
+                              <option value="">{isEnglish ? 'All groups' : '全部小组'}</option>
+                              {getDraftGroupNames(stage).map(name => <option key={name}>{name}</option>)}
+                            </select>
+                            <OutcomeSelect graph={stage.graph} value={selector.outcome} en={isEnglish}
+                              label={isEnglish ? 'Match result' : '指定场次胜败'} onChange={outcome => edit({ outcome })} />
+                            {(['minWins', 'maxWins', 'minLosses', 'maxLosses', 'perGroup'] as const).map((field, i) => {
+                              if (winsMode && !selector.outcome && i < 2) return null;
+                              const label = (isEnglish ? ['Minimum wins', 'Maximum wins', 'Min losses', 'Max losses', 'Per group'] : ['最低胜场', '最高胜场', '最低负场', '最高负场', '每组上限'])[i];
+                              return <label key={field}>{label} <NumberField value={selector[field]} allowEmpty
+                                min={field === 'perGroup' ? 1 : 0} max={128} placeholder={isEnglish ? 'any' : '不限'}
+                                ariaLabel={label} onCommit={value => edit({ [field]: value })} /></label>;
+                            })}
+                            <label><input type="checkbox" checked={!!selector.qualificationPlayoff}
+                              onChange={e => edit({ qualificationPlayoff: e.target.checked })} /> {isEnglish ? 'Play off ties at the cut' : '同战绩跨线需加赛'}</label>
                           </div>
                           <p className="mt-1 text-xs leading-relaxed text-slate-400">
                             {winsMode

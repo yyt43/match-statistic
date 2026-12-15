@@ -1,12 +1,14 @@
 import { BarChart2, Trophy } from 'lucide-react';
 import { useMemo } from 'react';
 import { useLanguagePreference } from '../../i18n/context';
-import { useCurrentGroup } from '../../store/useTournamentStore';
+import { useCurrentGroup, useTournamentStore } from '../../store/useTournamentStore';
 import {
   getEliminationPlacement, getEliminationTitleI18n, getEliminatedRound, getPlayerMatchHistory, type MatchHistoryResult,
 } from '../../utils/ranking';
 import { getRankedPlayers, detectTieGroups } from '../../utils/swissPairing';
 import { VirtualizedList } from '../common/VirtualizedList';
+import { graphRanks } from '../../utils/matchGraph';
+import { getCumulativeStats } from '../../utils/export/cumulativeStats';
 
 const resultStyles = {
   win: ['W', 'bg-emerald-950/60 text-emerald-200'],
@@ -49,23 +51,22 @@ function WinRate({ label, title, rate }: { label: string; title: string; rate: n
 
 export function PlayerRanking() {
   const currentGroup = useCurrentGroup();
+  const competition = useTournamentStore(state => state.competition);
   const { language, t } = useLanguagePreference();
   const isEnglish = language === 'en';
   const isCompleted = currentGroup.status === 'completed';
 
   const rankedPlayers = useMemo(() => {
-    return getRankedPlayers(
+    const ranked = getRankedPlayers(
       currentGroup.players,
       currentGroup.gameType,
       currentGroup.pairingType,
       currentGroup.tiebreakRules
     );
-  }, [
-    currentGroup.players,
-    currentGroup.gameType,
-    currentGroup.pairingType,
-    currentGroup.tiebreakRules,
-  ]);
+    if (!['double_elimination', 'custom'].includes(currentGroup.pairingType) || !currentGroup.graph) return ranked;
+    const ranks = graphRanks(currentGroup);
+    return [...ranked].sort((a, b) => (ranks.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+  }, [currentGroup]);
 
   // 检测平分选手（仅比赛完成且瑞士轮时）
   const tieGroups = useMemo(() => {
@@ -88,7 +89,9 @@ export function PlayerRanking() {
   }, [tieGroups]);
 
   const isMultiGame = currentGroup.gameType !== 'bo1';
-  const isSingleElimination = currentGroup.pairingType === 'single_elimination';
+  const isSingleElimination = currentGroup.pairingType === 'single_elimination'
+    || currentGroup.pairingType === 'double_elimination'
+    || currentGroup.pairingType === 'custom';
   const showEliminated = !(isCompleted && isSingleElimination);
   const participants = rankedPlayers.filter(player => !player.dropped && (showEliminated || !player.eliminated)).length;
   const eliminated = showEliminated ? rankedPlayers.filter(player => player.eliminated).length : 0;
@@ -100,6 +103,7 @@ export function PlayerRanking() {
   const historyLines = Math.max(1, Math.ceil(currentGroup.currentRound / RESULTS_PER_LINE));
   const swissRowHeight = 88 + (historyLines - 1) * 18 + (hasSwissStatuses ? 28 : 0);
   const isStarted = currentGroup.currentRound > 0;
+  const cumulative = useMemo(() => new Map(rankedPlayers.map(player => [player.id, getCumulativeStats(competition, player)])), [competition, rankedPlayers]);
 
   return (
     <section className="workspace-panel min-w-0 rounded-xl p-4">
@@ -157,6 +161,7 @@ export function PlayerRanking() {
                       </span>
                       <span className="justify-self-end text-sm font-semibold tabular-nums text-white">{player.wins}-{player.losses}</span>
                       <div className="col-start-2 col-end-4 flex flex-wrap items-center gap-x-2 text-[11px] leading-4 text-slate-400">
+                        {(() => { const c = cumulative.get(player.id); return c && c.history.length > currentGroup.matches.length ? <span title={isEnglish ? 'Cross-stage cumulative record' : '跨赛段累计战绩'}>Σ {c.wins}-{c.losses} · {c.totalGames}G</span> : null; })()}
                         {title && <span title={isEnglish ? 'Title' : '头衔'} className={rank === 1 ? 'font-medium text-gold-400' : 'text-slate-200'}>{title}</span>}
                         {elimination && elimination !== title && (
                           <span title={isEnglish ? 'Elim. round' : '淘汰轮'} className={rank === 1 && eliminatedRound === null ? 'text-gold-400' : 'text-slate-300'}>{elimination}</span>
@@ -164,7 +169,7 @@ export function PlayerRanking() {
                         {player.eliminated && !isCompleted && <span>{isEnglish ? 'Eliminated' : '淘汰'}</span>}
                         {player.dropped && <span>{isEnglish ? 'Dropped' : '弃赛'}</span>}
                       </div>
-                    </div>
+                     </div>
                   );
                 }}
               />
@@ -187,7 +192,8 @@ export function PlayerRanking() {
                         {player.name}
                       </span>
                       <span className="text-sm font-semibold tabular-nums text-white">{player.wins}-{player.losses}</span>
-                    </div>
+                     </div>
+                     {(() => { const c = cumulative.get(player.id); return c && c.history.length > history.length ? <div className="text-[10px] text-slate-500" title={c.opponents.join(', ')}>{isEnglish ? 'All stages' : '全赛段'} Σ {c.wins}-{c.losses} · {c.totalGames} {isEnglish ? 'games' : '局'} · {c.opponents.length} {isEnglish ? 'opponents' : '名对手'} · {c.history.map(h => h.result).join('')}</div> : null; })()}
                     <dl className={`grid gap-x-1.5 text-[11px] leading-3 ${isMultiGame ? 'grid-cols-3' : 'grid-cols-2'}`}>
                       <WinRate label={isEnglish ? 'Opp. W' : '对胜'} title={isEnglish ? 'Opponent win rate' : '对手胜率'} rate={player.opponentWinRate} />
                       {isMultiGame ? (

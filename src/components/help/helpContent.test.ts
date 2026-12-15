@@ -20,6 +20,17 @@ const ARRAY_SECTIONS = [
   'disclaimerItems',
 ] as const satisfies ReadonlyArray<keyof HelpCopy>;
 
+describe('result import help', () => {
+  it.each(Object.entries(helpContent))('%s lists supported formats without restricting the spreadsheet provider', (_language, copy) => {
+    const description = copy.featureItems.find(item => item.id === 'result-import')?.description;
+    expect(description).toBeDefined();
+    for (const format of ['XLSX', 'XLS', 'CSV']) {
+      expect(description).toMatch(new RegExp(`\\b${format}\\b`));
+    }
+    expect(description).not.toMatch(/腾讯文档|Tencent\s+Docs/i);
+  });
+});
+
 describe('help content language parity', () => {
   it('registers both copies on the language map', () => {
     expect(helpContent.zh).toBe(HELP_CONTENT_ZH);

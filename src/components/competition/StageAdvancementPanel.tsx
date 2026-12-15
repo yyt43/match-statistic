@@ -42,7 +42,9 @@ export function StageAdvancementPanel() {
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const seatKey = (seat: StageAdvancementSeat, index: number) =>
     `${seat.targetStageId ?? ''}:${seat.participantCode ?? seat.playerId}:${index}`;
-
+  const playoffBlocked = preview?.errors.filter(error =>
+    error.startsWith('资格加赛：') || error.startsWith('Qualification playoff: ')
+  ) ?? [];
   const stages = getOrderedStages(competition);
   const currentGroup = competition.groups[competition.currentGroupIndex];
   const currentStage = stages.find(stage => stage.id === currentGroup?.stageId);
@@ -65,6 +67,11 @@ export function StageAdvancementPanel() {
   const locked = record ? hasDownstreamResults(competition, currentStage) : false;
   const upstreamPending = getUnconfirmedUpstreamStageIds(competition, currentStage.id);
   const resultsLocked = isStageResultLocked(competition, currentStage.id);
+  const canConfirmPreview = Boolean(preview) &&
+    (preview?.errors.length ?? 0) === playoffBlocked.length &&
+    (playoffBlocked.length === 0 || Boolean(adjustReason.trim())) &&
+    (!preview?.qualificationRequired || Boolean(adjustReason.trim())) &&
+    ((preview?.seats.length ?? 0) > 0 || Boolean(adjustReason.trim())) && !resultsLocked;
   const targetNames = downstream.map(stage => stage.name).join(isEnglish ? ', ' : '、');
 
   return (
@@ -172,6 +179,20 @@ export function StageAdvancementPanel() {
                   {warning}
                 </p>
               ))}
+              {preview.qualificationRequired && (
+                <p className="rounded bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-200">
+                  {isEnglish
+                    ? 'Qualification playoff required. Enter the referee-confirmed playoff result or adjustment reason before writing this advancement.'
+                    : '存在资格加赛要求。请录入裁判确认的加赛结果或人工处理理由后再落库。'}
+                </p>
+              )}
+              {preview.seats.length === 0 && (
+                <p className="rounded bg-slate-800/70 px-2 py-1.5 text-[11px] text-slate-400">
+                  {isEnglish
+                    ? 'No seats will be written. The empty downstream slots will be kept as-is.'
+                    : '本次不写入任何选手，下游空签将原样保留。'}
+                </p>
+              )}
 
               {preview.selectionStats && preview.selectionStats.length > 0 && (
                 <section className="space-y-1 rounded border border-slate-700/40 bg-slate-800/30 px-2 py-1.5">
@@ -232,9 +253,19 @@ export function StageAdvancementPanel() {
                                 : 'bg-slate-800/50 text-slate-400'
                             }`}
                           >
-                            <span className="w-6 shrink-0 text-right font-mono text-[10px] text-slate-500">
-                              {seat.targetSlot !== undefined ? seat.targetSlot + 1 : index + 1}
-                            </span>
+                            <input
+                              aria-label={isEnglish ? 'Target slot' : '目标签位'}
+                              type="number"
+                              min={1}
+                              value={(seat.targetSlot ?? index) + 1}
+                              onChange={event => {
+                                const next = Math.max(1, Number(event.target.value) || 1) - 1;
+                                setPreview(current => current
+                                  ? { ...current, seats: current.seats.map(item => item === seat ? { ...item, targetSlot: next } : item) }
+                                  : current);
+                              }}
+                              className="w-10 shrink-0 rounded border border-slate-700/60 bg-slate-900/60 px-1 py-0.5 text-right font-mono text-[10px] text-slate-400"
+                            />
                             <span className="min-w-0 flex-1 truncate">{describeSeat(seat, isEnglish)}</span>
                             <button
                               onClick={() => {
@@ -301,11 +332,9 @@ export function StageAdvancementPanel() {
                           {isEnglish ? 'Add a seat from the source stage…' : '从来源赛段添加席位…'}
                         </option>
                         {candidates
-                          .filter(entry =>
-                            ![...preview.seats, ...extraSeats].some(seat =>
-                              seat.participantCode === entry.player.participantCode
-                            )
-                          )
+                          .filter(entry => ![...preview.seats.filter((_, index) => !excludedSeats.has(seatKey(preview.seats[index], index))), ...extraSeats].some(seat =>
+                            seat.participantCode === entry.player.participantCode
+                          ))
                           .map(entry => (
                             <option
                               key={`${entry.group.id}-${entry.rank}`}
@@ -349,7 +378,9 @@ export function StageAdvancementPanel() {
               <input
                 value={adjustReason}
                 onChange={event => setAdjustReason(event.target.value)}
-                placeholder={isEnglish ? 'Reason for manual adjustment (optional)' : '人工调整理由（可选）'}
+                placeholder={preview.qualificationRequired
+                  ? (isEnglish ? 'Referee playoff result / adjustment reason (required)' : '裁判确认的资格加赛结果或处理理由（必填）')
+                  : (isEnglish ? 'Reason for manual adjustment (optional)' : '人工调整理由（可选）')}
                 className="w-full rounded-lg border border-slate-700/50 bg-slate-800/60 px-3 py-2 text-xs text-slate-200 outline-none focus:border-gold-500/40"
               />
               <div className="flex items-center justify-end gap-2">
@@ -390,7 +421,7 @@ export function StageAdvancementPanel() {
                   setExtraSeats([]);
                   setAdjustReason('');
                 }}
-                disabled={preview.errors.length > 0 || preview.seats.length === 0 || resultsLocked}
+                disabled={!canConfirmPreview}
                 className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Check className="h-3.5 w-3.5" />

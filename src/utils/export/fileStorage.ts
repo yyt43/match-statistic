@@ -1,4 +1,5 @@
 import type { TournamentCompetition } from '../../types';
+import backupWorkerUrl from '../../workers/jsonImportWorker.ts?worker&url';
 import type {
   JsonImportWorkerRequest,
   JsonImportWorkerResponse,
@@ -56,10 +57,7 @@ export async function importCompetitionWithNoticesFromFile(
 
   let worker: Worker;
   try {
-    worker = new Worker(
-      new URL('../../workers/jsonImportWorker.ts', import.meta.url),
-      { type: 'module' }
-    );
+    worker = new Worker(backupWorkerUrl, { type: 'module' });
   } catch {
     // 浏览器策略拒绝创建 Worker 时退回主线程，导入功能本身保持可用。
     return parseInMainThread(file, options.signal);

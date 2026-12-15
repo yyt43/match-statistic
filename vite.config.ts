@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tsconfigPaths from "vite-tsconfig-paths";
 import { VitePWA } from 'vite-plugin-pwa';
@@ -36,6 +37,26 @@ function injectCspPlugin() {
       )
     },
   }
+}
+
+// 生产环境让主线程与 JSON Worker 共享同一份迁移、签表和备份校验代码。
+// 开发环境沿用 Vite 的 ?worker&url；构建时 Rollup 生成带哈希的相对地址。
+function sharedBackupWorker(): Plugin {
+  const virtual = '\0backup-worker-url';
+  return {
+    name: 'shared-backup-worker',
+    enforce: 'pre',
+    apply: 'build',
+    resolveId(source) {
+      if (source === '../../workers/jsonImportWorker.ts?worker&url') return virtual;
+    },
+    load(id) {
+      if (id !== virtual) return;
+      const entry = fileURLToPath(new URL('./src/workers/jsonImportWorker.ts', import.meta.url));
+      const ref = this.emitFile({ type: 'chunk', id: entry, name: 'jsonImportWorker' });
+      return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
+    },
+  };
 }
 
 // https://vite.dev/config/
@@ -93,6 +114,7 @@ export default defineConfig(({ command }) => ({
       },
     }),
     tsconfigPaths(),
+    sharedBackupWorker(),
     injectCspPlugin(),
     VitePWA({
       registerType: 'prompt',

@@ -103,7 +103,7 @@ export function createRandomGenerationActions(
         let doneSteps = 0;
 
         for (const [index, group] of competition.groups.entries()) {
-          if (group.status !== 'in_progress') continue;
+          if (group.graph || group.status !== 'in_progress') continue;
 
           let updatedGroup = copyGroupForGeneration(group);
           for (let round = 1; round <= group.totalRounds; round++) {
@@ -138,7 +138,7 @@ export function createRandomGenerationActions(
       if (isRandomGenerating) return;
       const workGroups = competition.groups
         .map((group, index) => ({ group, index }))
-        .filter(({ group }) => group.status === 'in_progress' && group.currentRound > 0);
+        .filter(({ group }) => !group.graph && group.status === 'in_progress' && group.currentRound > 0);
       if (workGroups.length === 0) return;
 
       await runGeneration(competition, workGroups.length, '随机生成当前轮赛果', async reportProgress => {

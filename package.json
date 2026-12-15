@@ -41,6 +41,8 @@
     "docs:check": "node scripts/check-docs.mjs",
     "hooks:install": "node scripts/install-hooks.mjs",
     "smoke": "node scripts/browser-smoke.mjs",
+    "smoke:bracket": "node scripts/bracket-smoke.mjs",
+    "verify:s4": "npm run docs:check && npm run check && npm run lint && npm test && npm run build && npm run check:bundle && npm run smoke:bracket && git diff --check",
     "smoke:offline": "node scripts/offline-smoke.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

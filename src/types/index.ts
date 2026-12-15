@@ -2,7 +2,16 @@ export type MatchResult = 'player1' | 'player2' | 'draw' | 'pending';
 
 export type TournamentStatus = 'setup' | 'in_progress' | 'completed';
 
-export type PairingType = 'swiss' | 'single_elimination';
+export type PairingType = 'swiss' | 'single_elimination' | 'double_elimination' | 'custom';
+export type GraphOutcome = { node: string; result: 'winner' | 'loser' };
+export type GraphSource = { slot: number } | GraphOutcome;
+export interface GraphNode {
+  id: string; round: number; side: 'upper' | 'lower' | 'final' | 'reset' | 'custom';
+  a: GraphSource; b: GraphSource; gameType: GameType; loserRank?: number; winnerRank?: number;
+}
+export interface MatchGraph {
+  size: number; nodes: GraphNode[]; finalMode?: 'single' | 'reset' | 'advantage'; advantage?: number;
+}
 
 export type GameType = 'bo1' | 'bo3' | 'bo5' | 'bo7';
 
@@ -173,6 +182,9 @@ export interface EliminationBracketViewNode {
 }
 
 export interface TournamentGroup {
+  graph?: MatchGraph;
+  graphSlots?: (string | null)[];
+  graphHistory?: { at: string; node: string; before: string; after: string; cleared: string[] }[];
   id: string;
   name: string;
   currentRound: number;
@@ -202,7 +214,7 @@ export interface TournamentGroup {
 export type CompetitionFormat = 'legacy' | 'multi_stage';
 
 /** 专用流程标识，用于锁定模板（例如诗意杯 S3）。 */
-export type CompetitionWorkflow = 'standard' | 'poetry_cup_s3' | 'resonance_cup';
+export type CompetitionWorkflow = 'standard' | 'poetry_cup_s3' | 'resonance_cup' | 'poetry_cup_s4';
 
 export type AdvancementRoute = 'direct' | 'breakout' | 'breakout_direct';
 
@@ -246,6 +258,8 @@ export interface StageBreakoutConfig {
  * 选手名次并列，用「胜场 = 淘汰轮次」判定更严谨（例如胜场 2 = 半决赛负者）。
  */
 export interface AdvanceSelector {
+  minLosses?: number; maxLosses?: number; perGroup?: number; sourceGroupName?: string;
+  qualificationPlayoff?: boolean; outcome?: GraphOutcome;
   /** 选人依据：rank 按小组名次（默认），wins 按胜场区间（单败淘汰更严谨）。 */
   mode?: 'rank' | 'wins';
   fromRank: number;
@@ -285,7 +299,7 @@ export interface SeatingPlan {
   /** sameGroup=rankPairs：同一来源小组内按名次两两对阵，默认 [[3,6],[4,5]]。 */
   pairs?: Array<[number, number]>;
   /** mode=fixedSlots：来源小组名次 → 签位下标。 */
-  slots?: Array<{ sourceGroupName: string; rank: number; slot: number }>;
+  slots?: Array<{ sourceGroupName: string; rank: number; slot: number; outcome?: GraphOutcome; sourceStageId?: string }>;
   /**
    * 组内按名次配对时，某个来源小组人数不足、配不成对的那个人怎么办：
    * - bye（默认）：留在本赛段占一个空对手的位置（轮空），赢下这场才算晋级；
@@ -346,6 +360,7 @@ export interface StageAdvancementSelectionStat {
 }
 
 export interface StageAdvancementPreview {
+  qualificationRequired?: boolean;
   sourceStageId: string;
   targetStageIds: string[];
   seats: StageAdvancementSeat[];
@@ -370,6 +385,7 @@ export interface StageAdvancementRecord {
 
 /** 多阶段赛事中的赛段定义；单阶段赛事没有该字段。 */
 export interface TournamentStage {
+  graph?: MatchGraph;
   id: string;
   name: string;
   order: number;

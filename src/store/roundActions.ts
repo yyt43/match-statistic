@@ -1,3 +1,4 @@
+import { resolveGraph } from '../utils/matchGraph';
 import type { TournamentCompetition, TournamentGroup, TournamentStatus, Player, Match } from '../types';
 import { calculateAllWinRates, generatePairings, getRankedPlayers, getRoundGameType, getSingleEliminationRounds } from '../utils/swissPairing';
 import {
@@ -64,6 +65,11 @@ export function generateNextRoundForCompetition(
   const group = competition.groups[groupIdx];
   if (!group || group.status !== 'in_progress') return competition;
 
+  if (group.graph) {
+    const groups = [...competition.groups];
+    groups[groupIdx] = resolveGraph(group);
+    return { ...competition, groups };
+  }
   const nextRound = group.currentRound + 1;
   if (nextRound > group.totalRounds) return competition;
   // 该轮已经生成过对阵时不要重复追加，否则同一签表节点会出现多条重复场次。

@@ -20,6 +20,7 @@ import {
   getDefaultTiebreakTemplate,
   normalizeTiebreakRules,
 } from '../../utils/tiebreak';
+import { GraphBoard } from '../matches/GraphBoard';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { BackupManager } from '../data/BackupManager';
 import { AuditLogManager } from '../data/AuditLogManager';
@@ -117,7 +118,7 @@ function renderStartConfirmGroup(group: TournamentGroup, isEnglish: boolean) {
           {group.players.length}{isEnglish ? ' players' : '人'}
         </span>
         <span className="text-slate-300">
-          {group.pairingType === 'swiss'
+          {group.graph ? (group.pairingType === 'custom' ? (isEnglish ? 'Custom' : '自定义对阵') : (isEnglish ? 'Double elimination' : '双败淘汰')) : group.pairingType === 'swiss'
             ? (isEnglish ? 'Swiss' : '瑞士轮')
             : (isEnglish ? 'Single elimination' : '单败淘汰')}
         </span>
@@ -125,7 +126,7 @@ function renderStartConfirmGroup(group: TournamentGroup, isEnglish: boolean) {
           {group.totalRounds}{isEnglish ? ' rounds' : '轮'}
         </span>
         <span className="text-slate-300">
-          {uniformGameType
+          {group.graph ? [...new Set(group.graph.nodes.map(n => n.gameType.toUpperCase()))].join(' / ') : uniformGameType
             ? roundTypes[0]?.toUpperCase()
             : roundTypes.map(type => type.toUpperCase()).join(' / ')}
         </span>
@@ -184,7 +185,7 @@ export function ControlPanel({
   const competitionKind = getCompetitionKind(competition);
   const rulesTabLabel = competitionKind === 'poetry_cup_s3'
     ? (isEnglish ? 'S3 rules' : 'S3 规则说明')
-    : competitionKind === 'multi_stage'
+    : competitionKind === 'multi_stage' || competitionKind === 'poetry_cup_s4' || currentGroup.graph
       ? (isEnglish ? 'Rules' : '规则说明')
       : null;
   const setupPanelClass = (section: SetupSection) =>
@@ -884,7 +885,7 @@ export function ControlPanel({
                 {isEnglish ? 'Players' : '选手管理'}
               </h2>
             )}
-            {stageBracketPreview}
+            {currentGroup.graph ? <GraphBoard preview /> : stageBracketPreview}
             <PlayerManagerList />
           </section>
         )}
@@ -902,7 +903,7 @@ export function ControlPanel({
         {/* 比赛控制 */}
         {!setupLayout && (
           <div className="space-y-3">
-          {isInProgress && (
+          {isInProgress && !currentGroup.graph && (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
                 <span className="font-semibold text-gold-400">
@@ -967,12 +968,12 @@ export function ControlPanel({
             </div>
           )}
 
-          <DropoutManager />
+          {!currentGroup.graph && <DropoutManager />}
           {startEventSection}
           <StageAdvancementPanel />
           <FinalStandingsPanel />
 
-          {isCompleted && (
+          {isCompleted && !currentGroup.graph && (
             <div className="text-center py-3">
               <Trophy className="w-6 h-6 workspace-panel-icon mx-auto mb-1.5" />
               <p className="text-slate-100 font-semibold text-sm">{t.matchEnded}</p>
@@ -997,7 +998,7 @@ export function ControlPanel({
       </div>
 
       {/* 比赛操作：录分、导入结果和生成下一轮 */}
-      {(
+      {!currentGroup.graph && (
         (currentGroupHasRound && !isCompleted)
         || (isInProgress && isCurrentRoundComplete && currentGroup.currentRound < currentGroup.totalRounds)
       ) && (

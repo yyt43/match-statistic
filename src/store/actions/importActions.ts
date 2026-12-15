@@ -133,7 +133,7 @@ export function createImportActions(
           continue;
         }
         const group = groups[candidate.groupIndex];
-        if (!group) continue;
+        if (!group || group.graph) continue;
         const lockedMessage = getStageResultLockMessage(competition, group.stageId);
         if (lockedMessage) {
           blockedLock = lockedMessage;
@@ -342,6 +342,7 @@ export function createImportActions(
 
       if (!previous || targetGroupIndex < 0) return false;
       const targetGroup = groups[targetGroupIndex];
+      if (targetGroup.graph) return false;
       const lockedMessage = getStageResultLockMessage(competition, targetGroup.stageId);
       if (lockedMessage) {
         set({ actionError: lockedMessage });

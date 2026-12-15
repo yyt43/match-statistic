@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Navigate } from 'react-router-dom';
 import { Header } from '../components/common/Header';
 import { PlayerRanking } from '../components/players/PlayerRanking';
+import { GraphBoard } from '../components/matches/GraphBoard';
 import { MatchList } from '../components/matches/MatchList';
 import { ControlPanel, type SetupSection } from '../components/competition/ControlPanel';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
@@ -472,6 +473,7 @@ function WorkspacePanels({ isSetup, testMode, previewAction, exportActions, onSh
   const { language } = useLanguagePreference();
   const isEnglish = language === 'en';
   const [activeSection, setActiveSection] = useState<WorkspaceSection>(isSetup ? 'format' : 'matches');
+  const graphGroup = useCurrentGroup();
   const destinations = isSetup ? setupDestinations : runningDestinations;
   const setupSection = setupDestinations.find(({ id }) => id === activeSection)?.id;
 
@@ -522,7 +524,7 @@ function WorkspacePanels({ isSetup, testMode, previewAction, exportActions, onSh
             aria-label={isEnglish ? 'Matches' : '对阵'}
             className={'min-w-0 xl:col-start-2 xl:row-start-1 xl:block ' + panelVisibility('matches')}
           >
-            <MatchList testMode={testMode} />
+            {graphGroup.graph ? <GraphBoard key={graphGroup.id} /> : <MatchList testMode={testMode} />}
           </section>
           <section
             id="workspace-ranking"

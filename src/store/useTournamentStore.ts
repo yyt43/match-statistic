@@ -125,6 +125,7 @@ export interface CompetitionState {
   returnToSetup: () => void;
   confirmGroupFinish: (groupIdx?: number) => void;
   undoGroupFinish: (groupIdx?: number) => void;
+  scoreGraph: (nodeId: string, left?: number, right?: number, confirmedImpact?: string[]) => void;
   updateMatchResult: (matchId: string, result: MatchResult, player1Games?: number, player2Games?: number, preDrop?: boolean) => void;
   randomGenerateAllGroups: () => Promise<void>;
   randomGenerateCurrentRoundAllGroups: () => Promise<void>;
