@@ -106,6 +106,7 @@ export function ExcelExportModal({ isOpen, onClose, initialType = 'ranking' }: E
   // Hook 必须在 isOpen 提前 return 之前调用；关闭时这些派生值只算不用。
   const allGroups = competition.groups;
   const availableGroups = allGroups.filter(g => g.currentRound > 0);
+  const hasBracket = (group: TournamentGroup) => Boolean(group.eliminationBracket || group.graph);
   const previewGroup = resolvePreviewGroup(allGroups, previewGroupIndex, currentGroup);
   const isRanking = activeType === 'ranking';
   const isSummary = activeType === 'summary';
@@ -205,7 +206,7 @@ export function ExcelExportModal({ isOpen, onClose, initialType = 'ranking' }: E
       }
 
       if (isBracket) {
-        if (!previewGroup.eliminationBracket) {
+        if (!hasBracket(previewGroup)) {
           alert(language === 'en' ? 'This group has no fixed bracket.' : '该小组暂无数据。');
           return;
         }
@@ -328,7 +329,7 @@ export function ExcelExportModal({ isOpen, onClose, initialType = 'ranking' }: E
             </button>
             <button
               onClick={() => setActiveType('bracket')}
-              disabled={!previewGroup.eliminationBracket}
+              disabled={!hasBracket(previewGroup)}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
                 activeType === 'bracket'
                   ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
@@ -557,7 +558,7 @@ export function ExcelExportModal({ isOpen, onClose, initialType = 'ranking' }: E
           </button>
           <button
             onClick={handleDownload}
-            disabled={isExporting || ((isRanking || isSummary) && !canExportRanking) || (isBracket && !previewGroup.eliminationBracket)}
+            disabled={isExporting || ((isRanking || isSummary) && !canExportRanking) || (isBracket && !hasBracket(previewGroup))}
             className="flex items-center gap-2 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isExporting ? (
@@ -570,7 +571,7 @@ export function ExcelExportModal({ isOpen, onClose, initialType = 'ranking' }: E
                 <Download className="w-4 h-4" />
                 {(isRanking || isSummary) && !canExportRanking
                   ? t.roundNotFinished
-                  : isBracket && !previewGroup.eliminationBracket
+                  : isBracket && !hasBracket(previewGroup)
                     ? (language === 'en' ? 'No fixed bracket' : '暂无数据')
                     : t.downloadExcel}
               </>

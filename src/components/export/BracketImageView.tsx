@@ -115,7 +115,7 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
   const bracketDepth = getEliminationBracketRounds(bracket.size);
   const actualRounds = group.totalRounds || bracketDepth;
   const decidesChampion = actualRounds >= bracketDepth;
-  const showChampion = Boolean(view.championId) || decidesChampion;
+  const showChampion = group.status === 'completed' && (Boolean(view.championId) || decidesChampion);
   const championWidth = showChampion ? CHAMPION_GAP + CHAMPION_WIDTH : 0;
   const totalWidth = bracketWidth + championWidth;
   const finalRound = rounds[rounds.length - 1];

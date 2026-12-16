@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Match, TournamentGroup } from '../../types';
 import { createPlayersFromNames } from '../swissPairing';
-import { getMatchTableData, getRankingTableData, sanitizeSheetName, finalizeSheetNames } from './excelExport';
+import { getMatchTableData, getRankingTableData, getEliminationBracketTableData, sanitizeSheetName, finalizeSheetNames } from './excelExport';
+import { generateDouble, resolveGraph } from '../matchGraph';
 
 function createGroup(languagePlayers = ['Alice', 'Bob']): TournamentGroup {
   const players = createPlayersFromNames(languagePlayers);
@@ -143,6 +144,33 @@ describe('excel ranking placements', () => {
     const rows = getRankingTableData(createEliminationGroup('in_progress'), 'zh').rows;
 
     expect(rows.map(row => row[0])).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it.each(['single_elimination', 'double_elimination', 'custom'] as const)('does not label an unfinished group as champion (%s)', pairingType => {
+    const group = createEliminationGroup('in_progress');
+    group.pairingType = pairingType;
+    if (pairingType !== 'single_elimination') {
+      group.graph = generateDouble(4);
+      group.graphSlots = group.players.slice(0, 4).map(player => player.id);
+    }
+    const values = getRankingTableData(group, 'zh').rows.flat().join('|');
+    expect(values).not.toContain('冠军');
+    expect(values).not.toContain('亚军');
+    expect(values).not.toContain('季军');
+  });
+
+  it('exports a double-elimination graph as a bracket table', () => {
+    const players = createPlayersFromNames(['P1', 'P2', 'P3', 'P4']);
+    const group: TournamentGroup = {
+      id: 'double', name: 'Double', currentRound: 0, totalRounds: 0, status: 'in_progress',
+      players, matches: [], createdAt: '', pairingType: 'double_elimination', gameType: 'bo3',
+      graph: generateDouble(4), graphSlots: players.map(player => player.id),
+    };
+    const resolved = resolveGraph(group);
+    const table = getEliminationBracketTableData(resolved, 'en');
+    expect(table.headers).toContain('Bracket');
+    expect(table.rows.length).toBeGreaterThan(0);
+    expect(table.rows.flat().join('|')).toContain('upper');
   });
 });
 

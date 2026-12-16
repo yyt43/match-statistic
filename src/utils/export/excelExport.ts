@@ -210,7 +210,7 @@ export function getRankingTableData(group: TournamentGroup, language: AppLanguag
       const eliminatedRound = getEliminatedRound(player, group.matches);
       const eliminatedText = eliminatedRound !== null
         ? formatText(t.eliminatedRound, { round: eliminatedRound })
-        : position === 1 ? t.champion : '-';
+        : group.status === 'completed' && position === 1 ? t.champion : '-';
       return [
         rank,
         participantCode,
@@ -288,6 +288,7 @@ export function getEliminationBracketTableData(
   group: TournamentGroup,
   language: AppLanguage = 'zh'
 ): { headers: string[]; rows: (string | number)[][] } {
+  if (group.graph) return getMatchGraphTableData(group, language);
   const t = translations[language];
   const headers = [
     language === 'en' ? 'Round' : '轮次',
@@ -318,6 +319,62 @@ export function getEliminationBracketTableData(
   return { headers, rows };
 }
 
+/** 生成双败/自定义图签表数据，供预览和 Excel 导出共用。 */
+export function getMatchGraphTableData(
+  group: TournamentGroup,
+  language: AppLanguage = 'zh'
+): { headers: string[]; rows: (string | number)[][] } {
+  const graph = group.graph;
+  if (!graph) return { headers: [], rows: [] };
+  const isEnglish = language === 'en';
+  const labels = isEnglish
+    ? { slot: 'Slot', winner: 'Winner', loser: 'Loser', round: 'Round', bye: 'BYE', notGenerated: 'Not generated', pending: 'Pending', completed: 'Completed' }
+    : { slot: '签位', winner: '胜者', loser: '败者', round: '第', bye: '轮空', notGenerated: '未生成', pending: '待进行', completed: '已完成' };
+  const playerMap = new Map(group.players.map(player => [player.id, player]));
+  const slots = group.graphSlots ?? [];
+  const sourceLabel = (source: (typeof graph.nodes)[number]['a']): string => {
+    if ('slot' in source) {
+      const player = source.slot < slots.length ? playerMap.get(slots[source.slot] ?? '') : undefined;
+      return player ? player.name : `${labels.slot}${isEnglish ? ` ${source.slot + 1}` : source.slot + 1}`;
+    }
+    return `${source.result === 'winner' ? labels.winner : labels.loser} ${source.node}`;
+  };
+  const headers = language === 'en'
+    ? ['Round', 'Match', 'Bracket', 'Source 1', 'Player 1', 'Source 2', 'Player 2', 'Score', 'Winner', 'Result']
+    : ['轮次', '场次', '分组', '来源1', '选手1', '来源2', '选手2', '比分', '胜者', '结果'];
+  const rows = [...graph.nodes]
+    .sort((a, b) => a.round - b.round || a.id.localeCompare(b.id))
+    .map((node, index) => {
+      const match = group.matches.find(item => item.bracketNodeId === node.id);
+      const p1 = match ? playerMap.get(match.player1Id) : undefined;
+      const p2 = match && match.player2Id !== 'bye' ? playerMap.get(match.player2Id) : undefined;
+      const winner = match?.result === 'player2' ? p2 : match?.result === 'player1' ? p1 : undefined;
+      const score = !match || match.result === 'pending'
+        ? 'VS'
+        : `${match.player1Games ?? 0}-${match.player2Games ?? 0}`;
+      const result = !match
+        ? labels.notGenerated
+        : match.result === 'pending'
+          ? labels.pending
+          : match.isBye
+            ? (isEnglish ? 'Bye' : labels.bye)
+            : labels.completed;
+      return [
+        isEnglish ? `${labels.round} ${node.round}` : `${labels.round}${node.round}轮`,
+        index + 1,
+        node.side,
+        sourceLabel(node.a),
+        p1 ? p1.name : '',
+        sourceLabel(node.b),
+        p2 ? p2.name : (match?.isBye ? labels.bye : ''),
+        score,
+        winner ? winner.name : '',
+        result,
+      ];
+    });
+  return { headers, rows };
+}
+
 export async function exportEliminationBracketToExcel(
   group: TournamentGroup,
   competitionName: string,
@@ -342,7 +399,7 @@ export async function exportAllGroupsBracketsToExcel(
 ): Promise<void> {
   const sheetName = language === 'en' ? 'Bracket' : '淘汰签表';
   const sheets = groups
-    .filter(group => group.eliminationBracket)
+    .filter(group => group.eliminationBracket || group.graph)
     .map(group => {
       const { headers, rows } = getEliminationBracketTableData(group, language);
       return {
@@ -436,7 +493,7 @@ export async function exportGroupSummaryToExcel(
   const sheets: Array<{ name: string; rows: (string | number)[][] }> = [
     { name: t.ranking, rows: rankData },
   ];
-  if (group.eliminationBracket) {
+  if (group.eliminationBracket || group.graph) {
     const { headers: bracketHeaders, rows: bracketRows } =
       getEliminationBracketTableData(group, language);
     sheets.push({
@@ -471,7 +528,7 @@ export async function exportAllGroupsToExcel(
     const data: (string | number)[][] = [headers, ...rows];
     const label = getSheetLabel(group, extras);
     sheets.push({ name: `${label}-${t.ranking}`, rows: data });
-    if (group.eliminationBracket) {
+    if (group.eliminationBracket || group.graph) {
       const { headers: bracketHeaders, rows: bracketRows } =
         getEliminationBracketTableData(group, language);
       sheets.push({

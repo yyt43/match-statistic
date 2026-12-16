@@ -219,7 +219,7 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
                       <td style={tdCenter}>
                         {eliminatedRound !== null ? (
                           <span style={{ color: '#cbd5e1' }}>{formatText(t.eliminatedRound, { round: eliminatedRound })}</span>
-                        ) : rank === 1 ? (
+                        ) : currentGroup.status === 'completed' && rank === 1 ? (
                           <span style={{ color: '#facc15' }}>{t.champion}</span>
                         ) : (
                           <span style={{ color: '#64748b' }}>-</span>
