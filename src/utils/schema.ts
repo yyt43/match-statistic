@@ -77,7 +77,40 @@ export function validateCompetitionData(value: unknown): CompetitionSchemaResult
       competition.stages.forEach((stage, index) => {
         const record = asRecord(stage);
         if (!record) { errors.push(`stages.${index}: expected object`); return; }
-        if (record.graph !== undefined) checkedGraph(record.graph, `stages.${index}.graph`, errors);
+        const path = `stages.${index}`;
+        requireString(record, 'id', `${path}.id`, errors);
+        requireEnum(record, 'kind', PAIRING_TYPES, `${path}.kind`, errors);
+        const graphType = isGraphType(record.kind);
+        const stageGraph = record.graph === undefined
+          ? undefined
+          : checkedGraph(record.graph, `${path}.graph`, errors);
+        if (record.graph !== undefined && !graphType) {
+          errors.push(`${path}.graph: invalid pairing type`);
+        }
+        if (graphType && record.graph === undefined) {
+          errors.push(`${path}.graph: required for graph pairing type`);
+        }
+        if (Array.isArray(record.groupIds) && Array.isArray(competition.groups)) {
+          for (const groupId of record.groupIds) {
+            const group = competition.groups.map(asRecord).find(candidate => candidate?.id === groupId);
+            if (!group) continue;
+            if (group.pairingType !== record.kind) {
+              errors.push(`${path}.kind: inconsistent group pairing type`);
+            }
+            if (stageGraph) {
+              const groupGraph = asRecord(group.graph);
+              if (!groupGraph || !sameGraph(groupGraph, stageGraph)) {
+                errors.push(`${path}.graph: inconsistent group graph`);
+              }
+              const playerCount = typeof group.plannedPlayerCount === 'number'
+                ? group.plannedPlayerCount
+                : Array.isArray(group.players) ? group.players.length : undefined;
+              if (playerCount !== undefined && playerCount !== stageGraph.size) {
+                errors.push(`${path}.graph.size: inconsistent group player count`);
+              }
+            }
+          }
+        }
       });
     }
   }
@@ -177,6 +210,12 @@ function checkedGraph(value: unknown, path: string, errors: string[]): MatchGrap
   const issues = validateGraph(value as MatchGraph);
   if (!issues.length) return value as MatchGraph;
   issues.slice(0, 8).forEach(issue => errors.push(`${path}: ${issue}`));
+}
+
+function sameGraph(left: Record<string, unknown>, right: MatchGraph): boolean {
+  if (left.size !== right.size || !Array.isArray(left.nodes) || left.nodes.length !== right.nodes.length) return false;
+  return left.finalMode === right.finalMode && left.advantage === right.advantage
+    && JSON.stringify(left.nodes) === JSON.stringify(right.nodes);
 }
 
 function validateGraphGroup(

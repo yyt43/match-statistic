@@ -10,10 +10,11 @@ import {
 } from 'lucide-react';
 import { useTournamentStore, useCurrentGroup, useIsCurrentRoundComplete } from '../../store/useTournamentStore';
 import { useShallow } from 'zustand/react/shallow';
-import type { GameType, PairingType, TiebreakRule, TiebreakTemplate, TournamentGroup } from '../../types';
+import type { GameType, MatchGraph, PairingType, TiebreakRule, TiebreakTemplate, TournamentGroup } from '../../types';
 import { exportCompetitionToFile } from '../../utils/export/fileStorage';
 import { getSingleEliminationRounds } from '../../utils/swissPairing';
 import { pairPlayersFromBracket } from '../../utils/elimination';
+import { generateDouble, validateGraph } from '../../utils/matchGraph';
 import { validateRoster } from '../../utils/playerProfiles';
 import {
   getDefaultTiebreakRules,
@@ -21,6 +22,7 @@ import {
   normalizeTiebreakRules,
 } from '../../utils/tiebreak';
 import { GraphBoard } from '../matches/GraphBoard';
+import { GraphEditor } from './GraphEditor';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { BackupManager } from '../data/BackupManager';
 import { AuditLogManager } from '../data/AuditLogManager';
@@ -71,6 +73,26 @@ function fitRoundGameTypes(
   const next = (values ?? []).slice(0, length);
   while (next.length < length) next.push(fallback);
   return next;
+}
+
+function graphSizeForPlayers(count: number): number {
+  let size = 2;
+  while (size < count) size *= 2;
+  return size;
+}
+
+function createStandardDoubleGraph(count: number, gameType: GameType, previous?: MatchGraph): MatchGraph {
+  const graph = generateDouble(graphSizeForPlayers(count));
+  const nodes = graph.nodes.map(node => ({ ...node, gameType }));
+  const finalMode = previous?.finalMode ?? 'single';
+  if (finalMode === 'reset') {
+    const final = nodes.find(node => node.side === 'final');
+    if (final) nodes.push({
+      id: 'N1', round: final.round + 1, side: 'reset', gameType: final.gameType,
+      a: { node: final.id, result: 'winner' }, b: { node: final.id, result: 'loser' }, winnerRank: 1, loserRank: 2,
+    });
+  }
+  return { ...graph, nodes, finalMode, advantage: finalMode === 'advantage' ? previous?.advantage ?? 1 : undefined };
 }
 
 function renderStartConfirmGroup(group: TournamentGroup, isEnglish: boolean) {
@@ -208,6 +230,7 @@ export function ControlPanel({
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftPairingType, setDraftPairingType] = useState<PairingType>(currentGroup.pairingType);
   const [draftGameType, setDraftGameType] = useState<GameType>(currentGroup.gameType);
+  const [draftGraph, setDraftGraph] = useState<MatchGraph | undefined>(currentGroup.graph);
   const [draftRoundGameTypes, setDraftRoundGameTypes] = useState<GameType[]>(() =>
     fitRoundGameTypes(currentGroup.roundGameTypes, currentGroup.totalRounds, currentGroup.gameType)
   );
@@ -239,6 +262,7 @@ export function ControlPanel({
     setTotalRoundsInput(String(currentGroup.totalRounds));
     setDraftPairingType(currentGroup.pairingType);
     setDraftGameType(currentGroup.gameType);
+    setDraftGraph(currentGroup.graph);
     setDraftRoundGameTypes(
       fitRoundGameTypes(currentGroup.roundGameTypes, currentGroup.totalRounds, currentGroup.gameType)
     );
@@ -254,6 +278,7 @@ export function ControlPanel({
     currentGroup.totalRounds,
     currentGroup.pairingType,
     currentGroup.gameType,
+    currentGroup.graph,
     currentGroup.roundGameTypes,
     currentGroup.tiebreakTemplate,
     currentGroup.tiebreakRules,
@@ -299,6 +324,17 @@ export function ControlPanel({
     draftGameType
   );
   const rosterValidation = useMemo(() => validateRoster(competition), [competition]);
+  const customGraphIssues = draftPairingType === 'custom' && draftGraph
+    ? validateGraph(draftGraph)
+    : [];
+  useEffect(() => {
+    if (!draftGraph) return;
+    if (draftPairingType === 'double_elimination' && draftGraph.size !== graphSizeForPlayers(draftPlayerCount)) {
+      setDraftGraph(createStandardDoubleGraph(draftPlayerCount, draftGameType, draftGraph));
+    } else if (draftPairingType === 'custom' && draftGraph.nodes.length === 0 && draftGraph.size !== draftPlayerCount) {
+      setDraftGraph({ ...draftGraph, size: draftPlayerCount });
+    }
+  }, [draftPairingType, draftPlayerCount, draftGameType, draftGraph]);
   // 开赛弹窗只列当前赛段的小组：其它赛段（例如还没打到的突围赛/淘汰赛）不应出现在这里。
   const startScopeGroups = useMemo(() => (
     stageList.length > 0
@@ -321,6 +357,9 @@ export function ControlPanel({
   const handleDraftGameTypeChange = (gameType: GameType) => {
     setDraftGameType(gameType);
     setDraftRoundGameTypes(new Array(draftEffectiveRounds).fill(gameType));
+    if (draftPairingType === 'double_elimination') {
+      setDraftGraph(graph => graph ? { ...graph, nodes: graph.nodes.map(node => ({ ...node, gameType })) } : graph);
+    }
     if (draftTiebreakTemplate === 'custom') {
       setDraftTiebreakRules(current => normalizeTiebreakRules(current, gameType));
     } else {
@@ -339,6 +378,7 @@ export function ControlPanel({
         roundGameTypes: normalizedDraftRoundGameTypes,
         tiebreakTemplate: draftTiebreakTemplate,
         tiebreakRules: draftTiebreakRules,
+        graph: draftGraph,
       },
       target
     );
@@ -669,11 +709,31 @@ export function ControlPanel({
                     >
                       {isEnglish ? 'Single elimination' : '单败淘汰'}
                     </button>
+                    {(['double_elimination', 'custom'] as PairingType[]).map(type => (
+                      <button
+                        key={type}
+                        onClick={() => {
+                          if (type === draftPairingType) return;
+                          const priorGraph = draftGraph;
+                          setDraftPairingType(type);
+                          setDraftGraph(type === 'double_elimination'
+                            ? createStandardDoubleGraph(draftPlayerCount, draftGameType)
+                            : draftPairingType === 'double_elimination' && priorGraph
+                              ? priorGraph
+                              : { size: draftPlayerCount, nodes: [], finalMode: 'single' });
+                        }}
+                        className={`py-2 rounded-lg text-xs font-medium transition-colors ${draftPairingType === type ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60' : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'}`}
+                      >
+                        {type === 'double_elimination' ? (isEnglish ? 'Double elimination' : '双败淘汰') : (isEnglish ? 'Custom bracket' : '自定义签表')}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-300">{isEnglish ? 'Match length' : '比赛局数'}</label>
+                  <label className="text-xs font-medium text-slate-300">{draftPairingType === 'custom'
+                    ? (isEnglish ? 'Default length for added matches' : '新增场次默认局数')
+                    : (isEnglish ? 'Match length' : '比赛局数')}</label>
                   <div className="grid grid-cols-4 gap-2">
                     <button
                       onClick={() => handleDraftGameTypeChange('bo1')}
@@ -853,15 +913,44 @@ export function ControlPanel({
                   />
                 )}
 
+                {(draftPairingType === 'double_elimination' || draftPairingType === 'custom') && draftGraph && (
+                  <details className="border-t border-slate-700/40 pt-4" open={draftPairingType === 'custom'}>
+                    <summary className="cursor-pointer text-xs font-medium text-slate-200">
+                      {isEnglish ? 'Advanced bracket editor' : '高级签表编辑器'}
+                    </summary>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                      {isEnglish
+                        ? 'Start with a standard double-elimination graph, then expand this section only when you need custom sources, rounds, or final rules.'
+                        : '先使用标准双败签表；只有需要自定义来源、轮次或总决赛规则时，再展开这里编辑。'}
+                    </p>
+                    <div className="mt-3">
+                      <GraphEditor
+                        graph={draftGraph}
+                        onChange={setDraftGraph}
+                        en={isEnglish}
+                        gameType={draftGameType}
+                        mode={draftPairingType === 'double_elimination' ? 'double' : 'custom'}
+                      />
+                    </div>
+                  </details>
+                )}
+                {customGraphIssues.length > 0 && (
+                  <p role="alert" className="text-xs text-rose-300">
+                    {isEnglish ? 'Complete a valid custom bracket before applying this format.' : '请先完成有效的自定义签表，再应用此赛制。'}
+                  </p>
+                )}
+
                 <div className="grid grid-cols-2 gap-2 border-t border-slate-700/40 pt-4">
                   <button
                     onClick={() => applyDraftConfiguration('current')}
+                    disabled={customGraphIssues.length > 0}
                     className="rounded-lg bg-slate-700 px-3 py-2.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-600"
                   >
                     {isEnglish ? 'Apply to this group' : '适用于本小组'}
                   </button>
                   <button
                     onClick={() => applyDraftConfiguration('all')}
+                    disabled={customGraphIssues.length > 0}
                     className="rounded-lg bg-slate-800/60 px-3 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700"
                   >
                     {isEnglish ? 'Apply to all groups' : '适用于全部小组'}

@@ -1,6 +1,6 @@
 # 发布维护
 
-版本来源为 `package.json`。在干净的发布准备工作区，可用 `npm version <版本> --no-git-tag-version` 一起更新包和锁文件中的项目版本。运行 `npm run release:sync` 同步中英文 README 的版本行、发布徽章和链接，然后运行 `npm run release:check` 校验。更新日志按待上传的一组改动使用单一版本小节，不设置 `Unreleased`；当前工作集中在 `0.7.6`。若本次上传要升版本，应把本次上传的改动全部写入同一个新版本小节，避免同一批远端更新同时出现新版本小节和 `Unreleased`。版本条目由维护者根据实际改动编写，并填入发布日期。文档正文和产品约定的维护见 [Agent 约定](../AGENTS.md)。
+版本来源为 `package.json`。在干净的发布准备工作区，可用 `npm version <版本> --no-git-tag-version` 一起更新包和锁文件中的项目版本。运行 `npm run release:sync` 同步中英文 README 的版本行、发布徽章和链接，然后运行 `npm run release:check` 校验。更新日志按待上传的一组改动使用单一版本小节，不设置 `Unreleased`；当前工作集中在 `0.8.0`。若本次上传要升版本，应把本次上传的改动全部写入同一个新版本小节，避免同一批远端更新同时出现新版本小节和 `Unreleased`。版本条目由维护者根据实际改动编写，并填入发布日期。文档正文和产品约定的维护见 [Agent 约定](../AGENTS.md)。
 
 ## 提交前检查
 

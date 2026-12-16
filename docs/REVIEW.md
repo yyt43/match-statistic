@@ -1,7 +1,7 @@
 # 赛事系统当前审查与优化记录
 
-审查对象：`比赛战绩统计应用` v0.7.1  
-审查日期：2026-11-14  
+审查对象：`比赛战绩统计应用` v0.8.0
+审查日期：2026-12-16
 范围：存储恢复、多标签页写入、赛事生命周期、晋级与导入导出接口。
 
 ## 结论
@@ -93,6 +93,13 @@ npm run smoke
 - 赛前在赛事工作区的「开赛准备」导入选手信息表、下载模板、补齐缺失编号和校验档案；「选手」区用于查看和编辑名单。 [工作区控件](../src/components/competition/ControlPanel.tsx) · [档案面板](../src/components/players/RosterProfilePanel.tsx)
 - 赛段各组确认结束后才可计算晋级；确认预览才写入下游。接收赛段可按来源小组及名次指定固定签位，并对组内名次配对中未配成对的选手选择轮空或直进下一赛段。旧版备份缺少该策略且迁移为直接晋级时，导入确认/完成提示会说明处理结果。 [晋级面板](../src/components/competition/StageAdvancementPanel.tsx) · [晋级逻辑](../src/utils/advancement.ts) · [落位数据类型](../src/types/index.ts) · [备份导入](../src/utils/import/competitionBackup.ts)
 - 该基线的固定签位使用来源小组与名次，`AdvanceSelector.take` 为跨组总上限。内置预设由设置页调用独立工厂，帮助案例单独维护。对局结果引用、每来源上限和模板包注册表当时是路线图事项。 [落位数据类型](../src/types/index.ts) · [预设工厂](../src/utils/multiStage.ts) · [帮助内容](../src/components/help/helpContent.tsx) · [路线图](ROADMAP.md)
+
+## v0.8.0 复核结论
+
+- 单阶段入口与多阶段使用同一组内赛制模型，单阶段可配置双败和自定义签表；高级编辑器按需展开，现场录分仍沿用签表就绪逻辑。
+- 双败模式锁定标准场次连线，仅提供总决赛模式；自定义模式可从空白或双败模板开始并编辑场次连线、轮次、局制和名次。
+- `matchGraph.test.ts` 覆盖非 2 的幂人数和固定 G1–G14 边表；`s4Replay.test.ts` 覆盖 166 场、G10 改判与序列化恢复；`smoke:bracket` 覆盖空白双败和 S4 预设。
+- 本轮已处理两项风险：视觉检查现在要求浏览器与完整 PNG 基线；双败/S4 smoke 检查三赛段、22 场标准双败摘要和只读连线；导入校验现在核对 stage.kind、关联组 pairingType、graph 内容/size 与 plannedPlayerCount。
 
 ## 双败和自定义签表复核范围
 

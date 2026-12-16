@@ -29,6 +29,33 @@ describe('competition schema', () => {
     if (!result.success) expect(result.message).toContain('graphSlots');
   });
 
+  it('rejects stage graph metadata inconsistent with its kind or group size', () => {
+    const competition = createNewCompetition('Graph stage', 1, 2, 1);
+    const group = competition.groups[0];
+    const graph = generateDouble(2);
+    group.pairingType = 'double_elimination';
+    group.graph = graph;
+    group.graphSlots = group.players.map(player => player.id);
+    competition.format = 'multi_stage';
+    competition.stages = [{
+      id: 'stage-1', name: '淘汰赛', order: 1, kind: 'double_elimination',
+      groupIds: [group.id], graph,
+    }];
+
+    expect(validateCompetitionData(competition).success).toBe(true);
+
+    competition.stages[0].kind = 'swiss';
+    let result = validateCompetitionData(competition);
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.message).toContain('stages.0.kind');
+
+    competition.stages[0].kind = 'double_elimination';
+    group.plannedPlayerCount = 4;
+    result = validateCompetitionData(competition);
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.message).toContain('player count');
+  });
+
   it('rejects an out-of-range current group index', () => {
     const competition = validCompetition();
     competition.currentGroupIndex = 3;
