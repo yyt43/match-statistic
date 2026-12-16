@@ -73,6 +73,7 @@ export interface CompetitionState {
       roundGameTypes?: GameType[];
       tiebreakTemplate?: TiebreakTemplate;
       tiebreakRules?: TiebreakRule[];
+      graph?: TournamentGroup['graph'];
     },
     target?: 'current' | 'all'
   ) => void;

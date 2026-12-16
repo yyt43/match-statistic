@@ -46,23 +46,21 @@ function finalMode(graph: MatchGraph, mode: MatchGraph['finalMode']): MatchGraph
   return { ...graph, nodes, finalMode: mode, advantage: mode === 'advantage' ? 1 : undefined };
 }
 
-export function GraphEditor({ graph, onChange, en, gameType }: {
-  graph: MatchGraph; onChange: (graph: MatchGraph) => void; en: boolean; gameType: GameType;
+export function GraphEditor({ graph, onChange, en, gameType, mode = 'custom' }: {
+  graph: MatchGraph; onChange: (graph: MatchGraph) => void; en: boolean; gameType: GameType; mode?: 'double' | 'custom';
 }) {
-  const [lower, setLower] = useState(() => graph.nodes.reduce((sum, node) => node.side === 'lower'
-    ? sum + Number('slot' in node.a) + Number('slot' in node.b) : sum, 0));
-  const [error, setError] = useState('');
   const issues = validateGraph(graph);
   const update = (id: string, patch: Partial<GraphNode>) => onChange({ ...graph,
     nodes: graph.nodes.map(n => n.id === id ? { ...n, ...patch } : n),
   });
   function regenerate() {
-    if (graph.nodes.length && !window.confirm(en ? 'Replace this bracket and its custom rules?' : '重新生成会替换当前签表及场次规则，继续？')) return;
-    try {
-      const next = generateDouble(graph.size, lower);
-      onChange({ ...next, nodes: next.nodes.map(node => ({ ...node, gameType })) });
-      setError('');
-    } catch (e) { setError(String(e)); }
+    if (graph.nodes.length && !window.confirm(en ? 'Replace this bracket with a double-elimination template?' : '用双败模板替换当前签表？')) return;
+    const next = generateDouble(graph.size);
+    onChange({ ...next, nodes: next.nodes.map(node => ({ ...node, gameType })) });
+  }
+  function chooseBlank() {
+    if (graph.nodes.length && !window.confirm(en ? 'Clear all matches and start blank?' : '清空全部场次并从空白签表开始？')) return;
+    onChange({ size: graph.size, nodes: [], finalMode: 'single' });
   }
   function addMatch() {
     const used = new Set(graph.nodes.flatMap(n => [n.a, n.b]).flatMap(s => 'slot' in s ? [s.slot] : []));
@@ -76,15 +74,8 @@ export function GraphEditor({ graph, onChange, en, gameType }: {
     onChange({ ...graph, nodes: [...graph.nodes, { id: nextId(graph.nodes), side: 'custom', round, a, b, gameType }] });
   }
   const final = graph.nodes.find(n => n.side === 'final');
-  return <div className='space-y-3 text-sm text-slate-300'>
+  const finalOptions = (
     <div className='flex flex-wrap items-center gap-2'>
-      <label>{en ? 'Lower starters ' : '败者组起始人数 '}<input type='number' className={field + ' w-20'} min={0} max={graph.size - 2} value={lower}
-        onChange={e => setLower(Math.max(0, Math.trunc(Number(e.target.value))))} /></label>
-      <button type='button' className={field} disabled={lower > graph.size - 2} onClick={regenerate}>{en ? 'Generate double elimination' : '生成双败签表'}</button>
-    </div>
-    <p className='text-xs text-slate-400'>{en ? 'Generator only: last slots start in the lower bracket. Leave 0 for standard play. Changing capacity does not rewrite matches.' : '仅用于生成：末尾签位进入败者组，标准双败填 0。胜者组至少 2 人；修改人数不会重写已有场次。'}</p>
-    {error && <p role='alert'>{error}</p>}
-    {(final || graph.finalMode === 'reset' || graph.finalMode === 'advantage') && <div className='flex flex-wrap items-center gap-2'>
       <label>{en ? 'Grand final ' : '总决赛 '}<select className={field} value={graph.finalMode ?? 'single'} onChange={e => onChange(finalMode(graph, e.target.value as MatchGraph['finalMode']))}>
         <option value='single'>{en ? 'Single series' : '单场决胜'}</option>
         <option value='advantage'>{en ? 'Upper advantage' : '胜者组优势'}</option>
@@ -92,14 +83,32 @@ export function GraphEditor({ graph, onChange, en, gameType }: {
       </select></label>
       {graph.finalMode === 'advantage' && <label>{en ? 'Starting score A ' : 'A 起始比分 '}<input type='number' className={field + ' w-16'} min={1} max={3} value={graph.advantage ?? 1} onChange={e => onChange({ ...graph, advantage: Number(e.target.value) })} /></label>}
       <span className='text-xs'>{en ? 'A: upper champion · B: lower champion' : 'A 为胜者组冠军，B 为败者组冠军'}</span>
-    </div>}
-    {issues.slice(0, 4).map((issue, index) => <p className='text-rose-300' key={index}>{issue}</p>)}
-    <p>{graph.nodes.length} {en ? 'matches · expand to edit' : '场 · 展开编辑对阵、轮次、局制和名次'}</p>
-    <div className='max-h-[32rem] divide-y divide-slate-700 overflow-y-auto'>
-      {graph.nodes.map(n => <MatchEditor key={n.id} graph={graph} n={n} en={en} update={patch => update(n.id, patch)}
-        remove={() => onChange({ ...graph, nodes: graph.nodes.filter(item => item.id !== n.id) })} />)}
     </div>
-    <button type='button' className={field} onClick={addMatch}>{en ? '+ Add match' : '＋ 添加场次'}</button>
+  );
+  return <div className='space-y-3 text-sm text-slate-300'>
+    {mode === 'double' ? (
+      <>
+        <p className='text-xs leading-relaxed text-slate-400'>{en ? 'Standard double-elimination structure with fixed match routes. Configure only the grand-final rule here.' : '标准双败结构，场次去向固定；这里只设置总决赛规则。'}</p>
+        {finalOptions}
+        <p>{graph.nodes.length} {en ? 'standard matches' : '场标准双败对阵'}</p>
+      </>
+    ) : (
+      <>
+        <p className='text-xs leading-relaxed text-slate-400'>{en ? 'Add, remove, and connect matches freely. Start blank or insert a double-elimination template.' : '可自由添加、删除并连接场次；可从空白开始或插入双败模板。'}</p>
+        <div className='flex flex-wrap gap-2'>
+          <button type='button' className={field} onClick={chooseBlank}>{en ? 'Start blank' : '从空白开始'}</button>
+          <button type='button' className={field} onClick={regenerate}>{en ? 'Use double-elimination template' : '使用双败模板'}</button>
+        </div>
+        {(final || graph.finalMode === 'reset' || graph.finalMode === 'advantage') && finalOptions}
+        {issues.slice(0, 4).map((issue, index) => <p className='text-rose-300' key={index}>{issue}</p>)}
+        <p>{graph.nodes.length} {en ? 'matches · edit sources, rounds, length, and ranks' : '场 · 可编辑来源、轮次、局制和名次'}</p>
+        <div className='max-h-[32rem] divide-y divide-slate-700 overflow-y-auto'>
+          {graph.nodes.map(n => <MatchEditor key={n.id} graph={graph} n={n} en={en} update={patch => update(n.id, patch)}
+            remove={() => onChange({ ...graph, nodes: graph.nodes.filter(item => item.id !== n.id) })} />)}
+        </div>
+        <button type='button' className={field} onClick={addMatch}>{en ? '+ Add match' : '＋ 添加场次'}</button>
+      </>
+    )}
   </div>;
 }
 

@@ -2,18 +2,18 @@
 
 [中文 README](./README.md)
 
-Current version: v0.7.6
+Current version: v0.8.0
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Pages](https://img.shields.io/badge/Deploy-GitHub%20Pages-blue)](https://yyt43.github.io/match-statistic/)
-[![Release](https://img.shields.io/badge/Release-v0.7.6-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.7.6)
+[![Release](https://img.shields.io/badge/Release-v0.8.0-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.8.0)
 
 A browser-based tool for small card-game, tabletop, and competitive events. Organize groups, generate pairings, record scores, calculate standings, and export results. Supports Swiss, single-elimination, double-elimination, and custom bracket graphs with BO1, BO3, BO5, or BO7 matches.
 
 ## Quick start
 
 1. [Open the app](https://yyt43.github.io/match-statistic/). From the home page, continue the current event, create an event, or use **Import tournament data** to restore an exported JSON backup. If a legacy backup needs a default for unpaired players in rank-paired stages, the app tells you they will advance to the next stage.
-2. Choose **Single-stage event** and set the groups, tournament format, rounds, and match lengths in the workspace. To advance players between stages, choose **Multi-stage event** and start from scratch or load the Poetry Cup S3, Poetry Cup S4, or Resonance Cup preset. Set each stage’s format, advancement destinations, and arrival arrangement, then review the rule check and event flow diagram. Double-elimination and custom brackets can reference winners or losers of upstream matches and configure winner/loser groups and final-match mode. When pairing by rank within groups, choose whether unpaired players take a bye or advance directly.
+2. Choose **Single-stage event** and set the groups, tournament format, rounds, and match lengths in the workspace. To advance players between stages, choose **Multi-stage event** and start from scratch or load the Poetry Cup S3, Poetry Cup S4, or Resonance Cup preset. Set each stage’s format, advancement destinations, and arrival arrangement, then review the rule check and event flow diagram. Double elimination uses a fixed standard bracket and offers grand-final rules. A custom bracket can start blank or from the double-elimination template, then freely edit match sources, rounds, match lengths, and placements.
 3. In the workspace’s **Start preparation** panel, download the roster template or import your roster (XLSX, XLS, or CSV). Excel worksheet names can match group names. Check nicknames, participant codes, UIDs, and QQ numbers, and use **Fill missing codes** if needed. For single elimination, adjust bracket slots before confirming the start.
 4. For Swiss and single elimination, enter results round by round with **Quick score entry** or upload a results file (XLSX, XLS, or CSV) through **Import results**. The import dialog provides a template. The importer uses participant codes to match each group’s current round. Review any conflicts in the preview. After scoring a round, generate the next round. After checking the final round, click **Confirm finish**. In a multi-stage event, calculate, preview, and confirm advancement after every group in the relevant stage has finished.
 5. Export standings or pairings as Excel or PNG. To back up an event or move it to another device, export its JSON file and restore it from the home page. Events are stored in the current browser. Clearing site data deletes the local save, so export a backup before replacing the current event or clearing site data.

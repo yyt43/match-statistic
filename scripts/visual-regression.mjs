@@ -32,8 +32,7 @@ const appUrl = `http://127.0.0.1:${appPort}/`;
 const browserPath = findBrowser();
 
 if (!browserPath) {
-  console.log('Visual regression skipped: set BROWSER_PATH to Chrome or Edge.');
-  process.exit(0);
+  throw new Error('No supported Chromium browser found. Set BROWSER_PATH to Chrome or Edge.');
 }
 
 if (!existsSync(join(root, 'dist', 'index.html'))) {
@@ -87,10 +86,13 @@ try {
     const diffPath = join(root, 'test-results', 'visual', `${scene.name}-diff.png`);
     await page.screenshot({ path: currentPath, fullPage: false });
 
-    if (process.argv.includes('--update') || !existsSync(baselinePath)) {
+    if (process.argv.includes('--update')) {
       copyFileSync(currentPath, baselinePath);
       console.log('Visual baseline updated:', baselinePath);
       continue;
+    }
+    if (!existsSync(baselinePath)) {
+      throw new Error(`Missing visual baseline: ${baselinePath}. Run npm run visual:update to create it.`);
     }
 
     const baseline = PNG.sync.read(readFileSync(baselinePath));

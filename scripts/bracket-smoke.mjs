@@ -38,15 +38,18 @@ try {
     const click = name => page.getByRole('button', { name, exact: true }).click();
     if (preset) {
       await click('诗意杯 S4 预设');
+      const stageCards = page.locator('section[id^="stage-card-"]');
+      assert.equal(await stageCards.count(), 3, 'S4 setup should render three stage cards');
       await click('展开第1赛段');
       await click('展开第2赛段');
       await click('展开第3赛段');
-      await page.getByText('22 场 · 展开编辑对阵、轮次、局制和名次').waitFor();
+      await page.getByText(/22 场标准双败对阵/).waitFor();
+      assert.equal(await stageCards.nth(2).locator('details').count(), 0, 'S4 standard double-elimination routes should be read-only');
       assert.equal(await page.getByLabel('固定签位第2位的场次来源').inputValue(), 'winner:M12');
       assert.ok(await page.getByLabel('同战绩跨线需加赛').first().isChecked());
     } else {
       await click('双败淘汰');
-      await page.getByRole('button', {name:'生成双败签表'}).waitFor();
+      await page.getByText(/场标准双败对阵/).waitFor();
       const mode = page.getByLabel('总决赛', {exact:false}).first();
       await mode.selectOption('reset');
       await mode.selectOption('advantage');

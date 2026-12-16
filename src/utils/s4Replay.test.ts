@@ -38,6 +38,12 @@ it('plays all 166 S4 matches, restoring a backup mid-bracket', () => {
       const scored = scoreGraphNode(event, n.id, wins, 1);
       expect(scored, n.id).not.toBe(event);
       event = scored;
+      if (n.id === 'G10') {
+        const corrected = scoreGraphNode(event, n.id, 3, 2);
+        expect(corrected.groups[3]?.graphHistory?.at(-1)?.before).toBe('3:1');
+        expect(corrected.groups[3]?.graphHistory?.at(-1)?.after).toBe('3:2');
+        event = corrected;
+      }
       if (n.id === 'G10') event = prepareImportedCompetitionTextWithNotices(serializeCompetitionBackup(event)).competition;
     }
     expect(event.groups[index].status).toBe('completed');

@@ -206,11 +206,11 @@ export default function EntryPage() {
       kind: 'single_stage',
       title: isEnglish ? 'Single-stage event' : '单阶段赛事',
       description: isEnglish
-        ? 'Use one stage with one or more groups, each with its own tournament format.'
-        : '在同一赛段内组织一个或多个小组，适合独立进行瑞士轮或单败淘汰的赛事。',
+        ? 'Use one stage with one or more groups. Choose Swiss, single-elimination, double-elimination, or a custom bracket for each group.'
+        : '在同一赛段内组织一个或多个小组；每组都可选择瑞士轮、单败淘汰、双败淘汰或自定义签表。',
       highlights: isEnglish
-        ? ['Set formats independently for each group', 'Import player rosters with automatic numbering']
-        : ['各小组可独立设置赛制', '导入选手名单并自动补齐编号'],
+        ? ['Set formats independently for each group', 'Use the advanced editor only when needed', 'Import player rosters with automatic numbering']
+        : ['各小组可独立设置赛制', '需要时再展开高级签表编辑器', '导入选手名单并自动补齐编号'],
     },
     {
       kind: 'multi_stage',

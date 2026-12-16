@@ -342,9 +342,11 @@ export default function MultiStageSetup() {
       const next = { ...stage, ...patch };
       if (next.kind === 'double_elimination' || next.kind === 'custom') {
         const size = next.playerCountPerGroup;
-        if (!next.graph || stage.kind !== next.kind) {
-          next.graph = next.kind === 'double_elimination' ? generateDouble(size) : { size, nodes: [] };
-        } else if (size !== next.graph.size) {
+        if (next.kind === 'double_elimination' && (!next.graph || stage.kind !== next.kind)) {
+          next.graph = generateDouble(size);
+        } else if (next.kind === 'custom' && !next.graph) {
+          next.graph = { size, nodes: [], finalMode: 'single' };
+        } else if (next.graph && size !== next.graph.size) {
           next.graph = { ...next.graph, size };
         }
         const rounds = effectiveRounds(next);
@@ -1316,7 +1318,7 @@ export default function MultiStageSetup() {
                 <span className="text-sm font-semibold text-slate-100">
                   {isEnglish ? 'Stage relationships' : '赛段关系'}
                 </span>
-                {(stage.kind === 'double_elimination' || stage.kind === 'custom') && stage.graph && <GraphEditor graph={stage.graph} gameType={stage.gameType} en={isEnglish} onChange={graph => updateStage(stage.id, { graph })} />}
+                {(stage.kind === 'double_elimination' || stage.kind === 'custom') && stage.graph && <GraphEditor graph={stage.graph} gameType={stage.gameType} en={isEnglish} mode={stage.kind === 'double_elimination' ? 'double' : 'custom'} onChange={graph => updateStage(stage.id, { graph })} />}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <span className="text-xs text-slate-400">

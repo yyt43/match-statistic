@@ -7,6 +7,7 @@ import type {
   TiebreakTemplate,
   TournamentGroup,
 } from '../../types';
+import { generateDouble } from '../../utils/matchGraph';
 import type { StoreGet, StoreSet } from './actionTypes';
 import { createNewGroup, generateId } from '../tournamentFactory';
 import { getSingleEliminationRounds } from '../../utils/swissPairing';
@@ -182,6 +183,7 @@ export function createGroupActions(
         roundGameTypes?: GameType[];
         tiebreakTemplate?: TiebreakTemplate;
         tiebreakRules?: TiebreakRule[];
+        graph?: TournamentGroup['graph'];
       },
       target: 'current' | 'all' = 'all'
     ) => {
@@ -214,6 +216,9 @@ export function createGroupActions(
           gameType: config.gameType,
           pairingType: config.pairingType,
           eliminationBracket: undefined,
+          graph: config.pairingType === 'double_elimination' || config.pairingType === 'custom'
+            ? (config.graph ?? generateDouble(Math.pow(2, Math.ceil(Math.log2(count)))))
+            : undefined,
           tiebreakTemplate: template,
           tiebreakRules: rules,
           roundGameTypes: finalRoundGameTypes,
