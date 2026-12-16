@@ -1,0 +1,1 @@
+function t(t,n,r){return!Number.isInteger(n)||n<0||n>=t.length?r:t[n]}function n(t,n){const r=Math.max(1,t.currentRound);return Number.isFinite(n)?Math.max(1,Math.min(Math.floor(n),r)):r}export{n as c,t as r};

@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check committed release metadata
+        run: npm run release:check
+      - run: npm ci
+      - name: Check committed documentation metadata
+        run: npm run docs:check
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Report full dependency audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
+      - run: npm run check
+      - run: npm run lint
+      - run: npm run test:coverage
+      - run: npm run build
+      - run: npm run check:bundle
+      - run: npm run smoke:bracket
+      - run: npm run smoke
+      - run: npm run smoke:offline
+      - run: npm run visual:check

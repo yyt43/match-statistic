@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run release:check -- --tag "$GITHUB_REF_NAME"
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Report full dependency audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
+      - run: npm run check
+      - run: npm run lint
+      - run: npm run test:coverage
+      - run: npm run build
+      - run: npm run check:bundle
+      - run: npm run smoke
+      - run: npm run smoke:offline
+      - run: npm run visual:check
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        with:
+          generate_release_notes: true
+          prerelease: false
