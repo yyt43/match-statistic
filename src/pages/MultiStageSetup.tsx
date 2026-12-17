@@ -55,8 +55,11 @@ import { WriterLockBanner } from '../components/common/WriterLockBanner';
 import { EventFlowDiagram } from '../components/competition/EventFlowDiagram';
 import { GraphEditor, OutcomeSelect } from '../components/competition/GraphEditor';
 import {
+  applyGraphLaneRoundGameTypes,
   applyGraphRoundGameTypes,
   createStandardDoubleGraph,
+  getGraphLaneGameTypes,
+  getGraphLaneRounds,
   getGraphRoundCount,
   getGraphRoundGameTypes,
   graphSizeForPlayers,
@@ -173,6 +176,10 @@ function autoRounds(stage: MultiStageDraftStage, stages: MultiStageDraftStage[])
 
 /** 各轮局制是否一致；不一致时返回 'custom'，供「每轮局数」下拉展示。 */
 function commonGameType(stage: MultiStageDraftStage): GameType | 'custom' {
+  if (stage.kind === 'double_elimination' && stage.graph) {
+    const types = Array.from(new Set(stage.graph.nodes.map(node => node.gameType)));
+    return types.length === 1 ? types[0] : 'custom';
+  }
   const length = effectiveRounds(stage);
   const first = stage.roundGameTypes[0] ?? stage.gameType;
   for (let index = 1; index < length; index += 1) {
@@ -350,14 +357,10 @@ export default function MultiStageSetup() {
         const size = graphSizeForPlayers(next.playerCountPerGroup);
         const previousGraph = stage.graph;
         if (!next.graph || stage.kind !== 'double_elimination' || next.graph.size !== size) {
-          const previousTypes = previousGraph
-            ? getGraphRoundGameTypes(previousGraph, next.gameType)
-            : next.roundGameTypes;
           next.graph = createStandardDoubleGraph(
             next.playerCountPerGroup,
             next.gameType,
             previousGraph,
-            previousTypes,
           );
         }
         if (patch.roundGameTypes && next.graph) {
@@ -1322,13 +1325,28 @@ export default function MultiStageSetup() {
                   </label>
 
                   <label className="flex flex-col gap-1">
-                    <span className="text-xs text-slate-400">{isEnglish ? 'Match length' : '每轮局数'}</span>
+                    <span className="text-xs text-slate-400">
+                      {stage.kind === 'double_elimination'
+                        ? (isEnglish ? 'Default match length' : '默认局数')
+                        : (isEnglish ? 'Match length' : '每轮局数')}
+                    </span>
                     <select
                       value={commonGameType(stage)}
                       onChange={event => {
                         if (event.target.value === 'custom') {
                           // 「逐轮不同」不是一种局制：展开逐轮局数编辑区，让用户逐轮点选。
                           openRoundRules(stage.id);
+                          return;
+                        }
+                        if (stage.kind === 'double_elimination' && stage.graph) {
+                          const gameType = event.target.value as GameType;
+                          updateStage(stage.id, {
+                            graph: applyGraphRoundGameTypes(
+                              stage.graph,
+                              new Array(getGraphRoundCount(stage.graph)).fill(gameType),
+                              gameType,
+                            ),
+                          });
                           return;
                         }
                         updateStage(stage.id, {
@@ -1463,36 +1481,90 @@ export default function MultiStageSetup() {
                     <ChevronRight aria-hidden="true" className="size-4 shrink-0 transition-transform group-open:rotate-90" />
                     <span>{isEnglish ? 'Per-round match length' : '逐轮局数'}</span>
                     <span className="text-xs text-slate-400">
-                      {Array.from({ length: effectiveRounds(stage) }, (_, i) =>
-                        (stage.roundGameTypes[i] ?? stage.gameType).toUpperCase()
-                      ).join(' / ')}
+                      {stage.kind === 'double_elimination' && stage.graph
+                        ? [
+                          `${isEnglish ? 'Upper' : '胜者组'} ${getGraphLaneGameTypes(stage.graph, 'upper', stage.gameType).map(type => type.toUpperCase()).join('/')}`,
+                          `${isEnglish ? 'Lower' : '败者组'} ${getGraphLaneGameTypes(stage.graph, 'lower', stage.gameType).map(type => type.toUpperCase()).join('/')}`,
+                        ].join(' · ')
+                        : Array.from({ length: effectiveRounds(stage) }, (_, i) =>
+                          (stage.roundGameTypes[i] ?? stage.gameType).toUpperCase()
+                        ).join(' / ')}
                     </span>
                   </summary>
-                  <div className="mt-2 space-y-1">
-                    {Array.from({ length: effectiveRounds(stage) }, (_, i) => i + 1).map(round => (
-                      <div key={round} className="flex items-center gap-2">
-                        <span className="w-14 shrink-0 text-xs text-slate-400">
-                          {isEnglish ? `Round ${round}` : `第${round}轮`}
-                        </span>
-                        <div className="grid flex-1 grid-cols-4 gap-1">
-                          {GAME_TYPES.map(gameType => (
-                            <button
-                              key={gameType}
-                              type="button"
-                              onClick={() => {
-                                const next = [...stage.roundGameTypes];
-                                next[round - 1] = gameType;
-                                updateStage(stage.id, { roundGameTypes: next });
-                              }}
-                              aria-pressed={stage.roundGameTypes[round - 1] === gameType}
-                              className={choiceButton + ' min-w-0 px-1'}
-                            >
-                              {gameType.toUpperCase()}
-                            </button>
-                          ))}
+                  <div className="mt-2 space-y-3">
+                    {stage.kind === 'double_elimination' && stage.graph ? (
+                      (['upper', 'lower'] as const).map(side => {
+                        const laneTypes = getGraphLaneGameTypes(stage.graph!, side, stage.gameType);
+                        const laneRounds = getGraphLaneRounds(stage.graph!, side).length;
+                        return (
+                          <div key={side} className="space-y-1">
+                            <div className="text-xs font-medium text-slate-300">
+                              {side === 'upper'
+                                ? (isEnglish ? 'Winners bracket match length per round' : '胜者组每轮局数')
+                                : (isEnglish ? 'Losers bracket match length per round' : '败者组每轮局数')}
+                            </div>
+                            {Array.from({ length: laneRounds }, (_, i) => i + 1).map(round => (
+                              <div key={round} className="flex items-center gap-2">
+                                <span className="w-20 shrink-0 text-xs text-slate-400">
+                                  {side === 'upper'
+                                    ? (isEnglish ? `Upper R${round}` : `胜者组第${round}轮`)
+                                    : (isEnglish ? `Lower R${round}` : `败者组第${round}轮`)}
+                                </span>
+                                <div className="grid flex-1 grid-cols-4 gap-1">
+                                  {GAME_TYPES.map(gameType => (
+                                    <button
+                                      key={gameType}
+                                      type="button"
+                                      onClick={() => {
+                                        const next = [...laneTypes];
+                                        next[round - 1] = gameType;
+                                        updateStage(stage.id, {
+                                          graph: applyGraphLaneRoundGameTypes(
+                                            stage.graph!,
+                                            side,
+                                            next,
+                                            stage.gameType,
+                                          ),
+                                        });
+                                      }}
+                                      aria-pressed={laneTypes[round - 1] === gameType}
+                                      className={choiceButton + ' min-w-0 px-1'}
+                                    >
+                                      {gameType.toUpperCase()}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      Array.from({ length: effectiveRounds(stage) }, (_, i) => i + 1).map(round => (
+                        <div key={round} className="flex items-center gap-2">
+                          <span className="w-14 shrink-0 text-xs text-slate-400">
+                            {isEnglish ? `Round ${round}` : `第${round}轮`}
+                          </span>
+                          <div className="grid flex-1 grid-cols-4 gap-1">
+                            {GAME_TYPES.map(gameType => (
+                              <button
+                                key={gameType}
+                                type="button"
+                                onClick={() => {
+                                  const next = [...stage.roundGameTypes];
+                                  next[round - 1] = gameType;
+                                  updateStage(stage.id, { roundGameTypes: next });
+                                }}
+                                aria-pressed={stage.roundGameTypes[round - 1] === gameType}
+                                className={choiceButton + ' min-w-0 px-1'}
+                              >
+                                {gameType.toUpperCase()}
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
                 </details>
 

@@ -148,7 +148,7 @@ export function GraphBracketTree({
             ));
             return (
               <div
-                key={`round-${round.lane}-${round.round}`}
+                key={`round-${round.lane}-${round.round}-${round.x}`}
                 className="absolute z-10 flex h-7 items-center justify-center rounded-md border border-slate-700/50 bg-slate-900/90 px-2 text-[11px] font-medium text-slate-300"
                 style={{ left: round.x, top: round.y, width: round.width }}
               >
@@ -168,12 +168,16 @@ export function GraphBracketTree({
               }}
             >
               <div className="mb-2 text-xs font-semibold text-emerald-300">
-                {isEnglish ? 'Upper-bracket drops enter these matches' : '胜者组落败后，转入对应场次'}
+                {isEnglish ? 'Cross-region progression and drop mapping' : '跨区晋级与落场对应'}
               </div>
               <div className="grid grid-cols-4 gap-x-4 gap-y-1.5 font-mono text-[11px] text-slate-300">
                 {layout.dropLinks.links.map(link => (
                   <span key={`${link.fromNodeId}-${link.fromResult}-${link.toNodeId}`}>
-                    {link.fromNodeId}{link.fromResult === 'loser' ? (isEnglish ? ' L' : '负') : (isEnglish ? ' W' : '胜')}
+                    {link.fromNodeId}{link.kind === 'region'
+                      ? ''
+                      : link.fromResult === 'loser'
+                        ? (isEnglish ? ' L' : '负')
+                        : (isEnglish ? ' W' : '胜')}
                     {' → '}{link.toNodeId}
                   </span>
                 ))}

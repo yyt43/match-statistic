@@ -56,7 +56,9 @@ try {
       await click('双败淘汰');
       await page.getByText(/场标准双败对阵/).waitFor();
       await page.getByText('根据签表计算', { exact: false }).waitFor();
-      assert.ok(await page.getByText('逐轮局数', { exact: true }).count() > 0);
+      await page.getByText('逐轮局数', { exact: true }).click();
+      await page.getByText('胜者组每轮局数', { exact: true }).waitFor();
+      await page.getByText('败者组每轮局数', { exact: true }).waitFor();
       const mode = page.getByLabel('总决赛', {exact:false}).first();
       await mode.selectOption('reset');
       await mode.selectOption('advantage');

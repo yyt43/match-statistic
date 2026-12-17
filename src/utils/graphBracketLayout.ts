@@ -5,6 +5,8 @@ export const GRAPH_BRACKET_NODE_HEIGHT = 160;
 export const GRAPH_BRACKET_COLUMN_GAP = 52;
 export const GRAPH_BRACKET_ROW_GAP = 18;
 export const GRAPH_BRACKET_LANE_GAP = 24;
+export const GRAPH_BRACKET_REGION_GAP = 30;
+export const GRAPH_BRACKET_MAX_ROWS_PER_REGION = 8;
 export const GRAPH_BRACKET_PADDING = 20;
 export const GRAPH_BRACKET_HEADER_HEIGHT = 34;
 export const GRAPH_BRACKET_LABEL_WIDTH = 34;
@@ -25,6 +27,7 @@ export interface GraphBracketLane {
 export interface GraphBracketLayoutNode {
   node: GraphNode;
   lane: GraphBracketLaneId;
+  region: number;
   x: number;
   y: number;
   width: number;
@@ -53,6 +56,7 @@ export interface GraphBracketDropLink {
   toNodeId: string;
   fromLane: GraphBracketLaneId;
   toLane: GraphBracketLaneId;
+  kind: 'drop' | 'region';
 }
 
 export interface GraphBracketDropLayout {
@@ -90,181 +94,261 @@ function edgePath(from: GraphBracketLayoutNode, to: GraphBracketLayoutNode): str
   return `M ${startX} ${from.centerY} H ${midX} V ${to.centerY} H ${endX}`;
 }
 
+interface RegionLayout {
+  nodes: GraphBracketLayoutNode[];
+  rounds: Array<{ round: number; x: number }>;
+  width: number;
+  height: number;
+}
+
+function layoutRegion(
+  lane: GraphBracketLaneId,
+  region: number,
+  entries: Array<{ node: GraphNode; index: number }>,
+  regionByNode: Map<string, number>,
+): RegionLayout {
+  const rounds = Array.from(new Set(entries.map(entry => entry.node.round))).sort((a, b) => a - b);
+  const relative = new Map<string, GraphBracketLayoutNode>();
+  let maxBottom = GRAPH_BRACKET_NODE_HEIGHT;
+
+  for (const [column, round] of rounds.entries()) {
+    const roundEntries = entries
+      .filter(entry => entry.node.round === round)
+      .sort((a, b) => a.index - b.index);
+    const desired = roundEntries
+      .map((entry, rowIndex) => {
+        const sourceCenters = [entry.node.a, entry.node.b].flatMap(source => {
+          if (!('node' in source)) return [];
+          if (regionByNode.get(source.node) !== region) return [];
+          const sourceLayout = relative.get(source.node);
+          return sourceLayout ? [sourceLayout.centerY] : [];
+        });
+        const fallbackCenter = (column === 0 ? rowIndex : 0)
+          * (GRAPH_BRACKET_NODE_HEIGHT + GRAPH_BRACKET_ROW_GAP)
+          + GRAPH_BRACKET_NODE_HEIGHT / 2;
+        return {
+          ...entry,
+          desiredCenter: sourceCenters.length
+            ? sourceCenters.reduce((sum, center) => sum + center, 0) / sourceCenters.length
+            : fallbackCenter,
+        };
+      })
+      .sort((a, b) => a.desiredCenter - b.desiredCenter || a.index - b.index);
+
+    let cursor = 0;
+    for (const entry of desired) {
+      const y = Math.max(cursor, entry.desiredCenter - GRAPH_BRACKET_NODE_HEIGHT / 2);
+      const layout: GraphBracketLayoutNode = {
+        node: entry.node,
+        lane,
+        region,
+        x: column * (GRAPH_BRACKET_NODE_WIDTH + GRAPH_BRACKET_COLUMN_GAP),
+        y,
+        width: GRAPH_BRACKET_NODE_WIDTH,
+        height: GRAPH_BRACKET_NODE_HEIGHT,
+        centerY: y + GRAPH_BRACKET_NODE_HEIGHT / 2,
+      };
+      relative.set(entry.node.id, layout);
+      cursor = y + GRAPH_BRACKET_NODE_HEIGHT + GRAPH_BRACKET_ROW_GAP;
+      maxBottom = Math.max(maxBottom, y + GRAPH_BRACKET_NODE_HEIGHT);
+    }
+  }
+
+  const columnCount = Math.max(1, rounds.length);
+  return {
+    nodes: Array.from(relative.values()),
+    rounds: rounds.map((round, column) => ({
+      round,
+      x: column * (GRAPH_BRACKET_NODE_WIDTH + GRAPH_BRACKET_COLUMN_GAP),
+    })),
+    width: columnCount * GRAPH_BRACKET_NODE_WIDTH
+      + Math.max(0, columnCount - 1) * GRAPH_BRACKET_COLUMN_GAP,
+    height: maxBottom,
+  };
+}
+
 /**
  * Lay out a match graph as a lane-based double-elimination bracket.
  *
- * Upper, lower, and custom nodes live in separate horizontal bands. Matches
- * inside one band use normal bracket connectors. Long cross-band routes are
- * returned as drop links for a compact mapping note instead of being drawn
- * across unrelated match cards.
+ * Large lanes are split into compact regions of at most eight first-round
+ * matches and those regions are placed side by side. This keeps 32/64-player
+ * brackets landscape instead of producing a very tall, narrow image.
  */
 export function buildGraphBracketLayout(graph: MatchGraph): GraphBracketLayout {
-  const laneById = new Map<string, GraphBracketLaneId>();
-  for (const node of graph.nodes) laneById.set(node.id, laneForNode(node));
+  const indexed = graph.nodes.map((node, index) => ({ node, index }));
+  const laneByNode = new Map<string, GraphBracketLaneId>();
+  for (const node of graph.nodes) laneByNode.set(node.id, laneForNode(node));
 
-  const dropLinkMap = new Map<string, GraphBracketDropLink>();
+  const regionByNode = new Map<string, number>();
+  const regionInfo = new Map<GraphBracketLaneId, { count: number; hasCross: boolean }>();
+  const activeLanes = LANE_ORDER.filter(lane => graph.nodes.some(node => laneForNode(node) === lane));
+
+  for (const lane of activeLanes) {
+    const laneNodes = indexed.filter(entry => laneForNode(entry.node) === lane);
+    const rounds = Array.from(new Set(laneNodes.map(entry => entry.node.round))).sort((a, b) => a - b);
+    const firstRoundNodes = laneNodes
+      .filter(entry => entry.node.round === rounds[0])
+      .sort((a, b) => a.index - b.index);
+    const count = Math.max(1, Math.ceil(firstRoundNodes.length / GRAPH_BRACKET_MAX_ROWS_PER_REGION));
+    firstRoundNodes.forEach((entry, index) => {
+      regionByNode.set(entry.node.id, Math.floor(index / GRAPH_BRACKET_MAX_ROWS_PER_REGION));
+    });
+    let hasCross = false;
+    for (const round of rounds.slice(1)) {
+      const entries = laneNodes
+        .filter(entry => entry.node.round === round)
+        .sort((a, b) => a.index - b.index);
+      for (const entry of entries) {
+        const sourceRegions = Array.from(new Set(
+          [entry.node.a, entry.node.b].flatMap(source => {
+            if (!('node' in source) || laneByNode.get(source.node) !== lane) return [];
+            const sourceRegion = regionByNode.get(source.node);
+            return sourceRegion === undefined ? [] : [sourceRegion];
+          }),
+        ));
+        let region: number;
+        if (sourceRegions.length === 1) {
+          region = sourceRegions[0];
+        } else if (sourceRegions.length > 1) {
+          region = count;
+          hasCross = true;
+        } else {
+          region = 0;
+        }
+        if (region === count) hasCross = true;
+        regionByNode.set(entry.node.id, region);
+      }
+    }
+    regionInfo.set(lane, { count, hasCross });
+  }
+
+  const linkMap = new Map<string, GraphBracketDropLink>();
   for (const node of graph.nodes) {
+    const toLane = laneByNode.get(node.id)!;
+    const toRegion = regionByNode.get(node.id);
+    if (toLane === 'final') continue;
     for (const source of [node.a, node.b]) {
       if (!('node' in source)) continue;
-      const fromLane = laneById.get(source.node);
-      const toLane = laneById.get(node.id);
-      if (!fromLane || !toLane || fromLane === toLane || toLane === 'final') continue;
+      const fromLane = laneByNode.get(source.node);
+      if (!fromLane || fromLane === 'final') continue;
+      const fromRegion = regionByNode.get(source.node);
+      const sameLane = fromLane === toLane;
+      const sameRegion = sameLane && fromRegion === toRegion && fromRegion !== undefined;
+      if (sameRegion) continue;
+      const kind = sameLane ? 'region' : 'drop';
       const key = `${source.node}:${source.result}->${node.id}`;
-      if (!dropLinkMap.has(key)) {
-        dropLinkMap.set(key, {
+      if (!linkMap.has(key)) {
+        linkMap.set(key, {
           fromNodeId: source.node,
           fromResult: source.result,
           toNodeId: node.id,
           fromLane,
           toLane,
+          kind,
         });
       }
     }
   }
-  const crossLinks = Array.from(dropLinkMap.values());
-  const activeLanes = LANE_ORDER.filter(lane => graph.nodes.some(node => laneForNode(node) === lane));
-  const indexed = graph.nodes.map((node, index) => ({ node, index }));
-  const positioned = new Map<string, GraphBracketLayoutNode>();
-  const laneRounds = new Map<GraphBracketLaneId, GraphBracketLayoutRound[]>();
-  const laneHeights = new Map<GraphBracketLaneId, number>();
+  const mappingLinks = Array.from(linkMap.values());
 
+  const lanePlans = new Map<GraphBracketLaneId, {
+    width: number;
+    height: number;
+    regions: Array<{ x: number; layout: RegionLayout }>;
+  }>();
   for (const lane of activeLanes) {
-    const nodes = indexed.filter(entry => laneForNode(entry.node) === lane);
-    const rounds = Array.from(new Set(nodes.map(entry => entry.node.round))).sort((a, b) => a - b);
-    const relative = new Map<string, GraphBracketLayoutNode>();
-    let maxBottom = GRAPH_BRACKET_NODE_HEIGHT;
-
-    for (const [column, round] of rounds.entries()) {
-      const roundEntries = nodes.filter(entry => entry.node.round === round);
-      const entries = roundEntries
-        .map((entry, rowIndex) => {
-          const sourceCenters = [entry.node.a, entry.node.b].flatMap(source => {
-            if (!('node' in source)) return [];
-            const sourceLayout = relative.get(source.node);
-            return sourceLayout ? [sourceLayout.centerY] : [];
-          });
-          const fallbackCenter = (column === 0 ? rowIndex : 0)
-            * (GRAPH_BRACKET_NODE_HEIGHT + GRAPH_BRACKET_ROW_GAP)
-            + GRAPH_BRACKET_NODE_HEIGHT / 2;
-          const desiredCenter = sourceCenters.length
-            ? sourceCenters.reduce((sum, center) => sum + center, 0) / sourceCenters.length
-            : fallbackCenter;
-          return { ...entry, desiredCenter };
-        })
-        .sort((a, b) => a.desiredCenter - b.desiredCenter || a.index - b.index);
-
-      let cursor = 0;
-      for (const entry of entries) {
-        const y = Math.max(cursor, entry.desiredCenter - GRAPH_BRACKET_NODE_HEIGHT / 2);
-        const layout: GraphBracketLayoutNode = {
-          node: entry.node,
-          lane,
-          x: column * (GRAPH_BRACKET_NODE_WIDTH + GRAPH_BRACKET_COLUMN_GAP),
-          y,
-          width: GRAPH_BRACKET_NODE_WIDTH,
-          height: GRAPH_BRACKET_NODE_HEIGHT,
-          centerY: y + GRAPH_BRACKET_NODE_HEIGHT / 2,
-        };
-        relative.set(entry.node.id, layout);
-        positioned.set(entry.node.id, layout);
-        cursor = y + GRAPH_BRACKET_NODE_HEIGHT + GRAPH_BRACKET_ROW_GAP;
-        maxBottom = Math.max(maxBottom, y + GRAPH_BRACKET_NODE_HEIGHT);
-      }
+    const info = regionInfo.get(lane)!;
+    const laneEntries = indexed.filter(entry => laneForNode(entry.node) === lane);
+    const regularRegions = Array.from({ length: info.count }, (_, region) => ({
+      region,
+      layout: layoutRegion(
+        lane,
+        region,
+        laneEntries.filter(entry => regionByNode.get(entry.node.id) === region),
+        regionByNode,
+      ),
+    }));
+    const regularWidth = Math.max(...regularRegions.map(item => item.layout.width));
+    const regions: Array<{ x: number; layout: RegionLayout }> = [];
+    let cursorX = GRAPH_BRACKET_LABEL_WIDTH;
+    regularRegions.forEach((item, index) => {
+      regions.push({ x: cursorX, layout: item.layout });
+      cursorX += regularWidth + (index === regularRegions.length - 1 && !info.hasCross ? 0 : GRAPH_BRACKET_REGION_GAP);
+    });
+    if (info.hasCross) {
+      const crossEntries = laneEntries.filter(entry => regionByNode.get(entry.node.id) === info.count);
+      const crossLayout = layoutRegion(lane, info.count, crossEntries, regionByNode);
+      regions.push({ x: cursorX, layout: crossLayout });
+      cursorX += crossLayout.width;
     }
-
-    laneHeights.set(lane, maxBottom);
-    laneRounds.set(lane, rounds.map((round, column) => ({
-      lane,
-      round,
-      x: GRAPH_BRACKET_LABEL_WIDTH + column * (GRAPH_BRACKET_NODE_WIDTH + GRAPH_BRACKET_COLUMN_GAP),
-      y: 0,
-      width: GRAPH_BRACKET_NODE_WIDTH,
-    })));
+    lanePlans.set(lane, {
+      width: cursorX + GRAPH_BRACKET_PADDING,
+      height: Math.max(GRAPH_BRACKET_NODE_HEIGHT, ...regions.map(item => item.layout.height)),
+      regions,
+    });
   }
 
-  const dropRows = crossLinks.length > 0 ? Math.ceil(crossLinks.length / 4) : 0;
-  const dropHeight = dropRows > 0
-    ? GRAPH_BRACKET_DROP_ROW_HEIGHT * dropRows + 58
-    : 0;
+  const dropRows = mappingLinks.length > 0 ? Math.ceil(mappingLinks.length / 4) : 0;
+  const dropHeight = dropRows > 0 ? GRAPH_BRACKET_DROP_ROW_HEIGHT * dropRows + 58 : 0;
   const lanes: GraphBracketLane[] = [];
   const rounds: GraphBracketLayoutRound[] = [];
+  const positioned = new Map<string, GraphBracketLayoutNode>();
   let top = GRAPH_BRACKET_PADDING;
   let dropLayout: GraphBracketDropLayout | null = null;
-  const dropAfterLane = activeLanes.length > 1 ? activeLanes[0] : activeLanes[0];
+  const maxLaneWidth = Math.max(...Array.from(lanePlans.values()).map(plan => plan.width));
 
   for (const [index, laneId] of activeLanes.entries()) {
-    const height = laneHeights.get(laneId) ?? GRAPH_BRACKET_NODE_HEIGHT;
+    const plan = lanePlans.get(laneId)!;
     const lane: GraphBracketLane = {
       id: laneId,
       x: GRAPH_BRACKET_PADDING,
       y: top,
-      width: 0,
-      height: GRAPH_BRACKET_HEADER_HEIGHT + height,
+      width: plan.width,
+      height: GRAPH_BRACKET_HEADER_HEIGHT + plan.height,
       headerY: top,
       contentY: top + GRAPH_BRACKET_HEADER_HEIGHT,
     };
-    const roundEntries = laneRounds.get(laneId) ?? [];
-    const maxRoundRight = roundEntries.length > 0
-      ? roundEntries[roundEntries.length - 1].x + GRAPH_BRACKET_NODE_WIDTH
-      : GRAPH_BRACKET_NODE_WIDTH;
-    lane.width = maxRoundRight + GRAPH_BRACKET_PADDING;
     lanes.push(lane);
-    for (const round of roundEntries) {
-      rounds.push({
-        ...round,
-        x: lane.x + round.x,
-        y: lane.headerY,
-      });
-    }
-    for (const [id, node] of positioned) {
-      if (node.lane !== laneId) continue;
-      positioned.set(id, {
-        ...node,
-        x: lane.x + GRAPH_BRACKET_LABEL_WIDTH + node.x,
-        y: lane.contentY + node.y,
-        centerY: lane.contentY + node.centerY,
-      });
+    for (const region of plan.regions) {
+      for (const round of region.layout.rounds) {
+        rounds.push({
+          lane: laneId,
+          round: round.round,
+          x: lane.x + region.x + round.x,
+          y: lane.headerY,
+          width: GRAPH_BRACKET_NODE_WIDTH,
+        });
+      }
+      for (const node of region.layout.nodes) {
+        positioned.set(node.node.id, {
+          ...node,
+          x: lane.x + region.x + node.x,
+          y: lane.contentY + node.y,
+          centerY: lane.contentY + node.centerY,
+        });
+      }
     }
     top = lane.y + lane.height + GRAPH_BRACKET_LANE_GAP;
-
-    if (crossLinks.length > 0 && laneId === dropAfterLane) {
-      const availableWidth = Math.max(
-        GRAPH_BRACKET_NODE_WIDTH * 2,
-        Math.max(...activeLanes.map(id => {
-          const entries = laneRounds.get(id) ?? [];
-          return entries.length > 0
-            ? GRAPH_BRACKET_LABEL_WIDTH + entries.length * GRAPH_BRACKET_NODE_WIDTH
-              + (entries.length - 1) * GRAPH_BRACKET_COLUMN_GAP
-            : GRAPH_BRACKET_NODE_WIDTH;
-        })),
-      );
+    if (mappingLinks.length > 0 && index === 0) {
       dropLayout = {
         x: lane.x,
         y: top,
-        width: availableWidth,
+        width: Math.max(maxLaneWidth - GRAPH_BRACKET_PADDING, GRAPH_BRACKET_NODE_WIDTH * 2),
         height: dropHeight,
-        links: crossLinks,
-      };
-      top += dropHeight + GRAPH_BRACKET_LANE_GAP;
-    }
-    if (index === activeLanes.length - 1 && crossLinks.length > 0 && !dropLayout) {
-      dropLayout = {
-        x: lane.x,
-        y: top,
-        width: Math.max(GRAPH_BRACKET_NODE_WIDTH * 2, lane.width - GRAPH_BRACKET_PADDING),
-        height: dropHeight,
-        links: crossLinks,
+        links: mappingLinks,
       };
       top += dropHeight + GRAPH_BRACKET_LANE_GAP;
     }
   }
 
-  const finalNodes = indexed.filter(entry => laneForNode(entry.node) === 'final');
-  const finalRounds = Array.from(new Set(finalNodes.map(entry => entry.node.round))).sort((a, b) => a - b);
-  const nonFinalNodes = Array.from(positioned.values()).filter(node => node.lane !== 'final');
-  const maxLaneRight = nonFinalNodes.length > 0
-    ? Math.max(...nonFinalNodes.map(node => node.x + node.width))
-    : GRAPH_BRACKET_PADDING;
+  const finalEntries = indexed
+    .filter(entry => laneForNode(entry.node) === 'final')
+    .sort((a, b) => a.node.round - b.node.round || a.index - b.index);
+  const finalRounds = Array.from(new Set(finalEntries.map(entry => entry.node.round))).sort((a, b) => a - b);
+  const maxLaneRight = Math.max(
+    GRAPH_BRACKET_PADDING,
+    ...Array.from(positioned.values()).map(node => node.x + node.width),
+  );
   const finalX = maxLaneRight + GRAPH_BRACKET_COLUMN_GAP;
   const contentTop = lanes.length > 0 ? lanes[0].contentY : GRAPH_BRACKET_PADDING;
   const contentBottom = lanes.length > 0
@@ -274,36 +358,36 @@ export function buildGraphBracketLayout(graph: MatchGraph): GraphBracketLayout {
   let maxFinalRight = finalX;
 
   for (const [column, round] of finalRounds.entries()) {
-    const nodes = finalNodes.filter(entry => entry.node.round === round);
-    nodes.forEach((entry, row) => {
+    const entries = finalEntries.filter(entry => entry.node.round === round);
+    entries.forEach((entry, row) => {
       const x = finalX + column * (GRAPH_BRACKET_NODE_WIDTH + GRAPH_BRACKET_COLUMN_GAP);
       const y = Math.max(
         GRAPH_BRACKET_PADDING,
-        finalCenterY - GRAPH_BRACKET_NODE_HEIGHT / 2 + row * (GRAPH_BRACKET_NODE_HEIGHT + GRAPH_BRACKET_ROW_GAP),
+        finalCenterY - GRAPH_BRACKET_NODE_HEIGHT / 2
+          + row * (GRAPH_BRACKET_NODE_HEIGHT + GRAPH_BRACKET_ROW_GAP),
       );
-      const layout: GraphBracketLayoutNode = {
+      positioned.set(entry.node.id, {
         node: entry.node,
         lane: 'final',
+        region: 0,
         x,
         y,
         width: GRAPH_BRACKET_NODE_WIDTH,
         height: GRAPH_BRACKET_NODE_HEIGHT,
         centerY: y + GRAPH_BRACKET_NODE_HEIGHT / 2,
-      };
-      positioned.set(entry.node.id, layout);
+      });
       maxFinalRight = Math.max(maxFinalRight, x + GRAPH_BRACKET_NODE_WIDTH);
     });
-    const x = finalX + column * (GRAPH_BRACKET_NODE_WIDTH + GRAPH_BRACKET_COLUMN_GAP);
     rounds.push({
       lane: 'final',
       round,
-      x,
+      x: finalX + column * (GRAPH_BRACKET_NODE_WIDTH + GRAPH_BRACKET_COLUMN_GAP),
       y: Math.max(GRAPH_BRACKET_PADDING, finalCenterY - GRAPH_BRACKET_NODE_HEIGHT / 2 - GRAPH_BRACKET_HEADER_HEIGHT),
       width: GRAPH_BRACKET_NODE_WIDTH,
     });
   }
 
-  if (finalNodes.length > 0) {
+  if (finalEntries.length > 0) {
     lanes.push({
       id: 'final',
       x: finalX,
@@ -331,7 +415,7 @@ export function buildGraphBracketLayout(graph: MatchGraph): GraphBracketLayout {
       if (!from) continue;
       const edge = { from, to, result: source.result, path: edgePath(from, to) };
       if (to.lane === 'final') finalEdges.push(edge);
-      else if (from.lane === to.lane) edges.push(edge);
+      else if (from.lane === to.lane && from.region === to.region) edges.push(edge);
     }
   }
 

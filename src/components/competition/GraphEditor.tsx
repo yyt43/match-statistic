@@ -82,6 +82,23 @@ export function GraphEditor({ graph, onChange, en, gameType, mode = 'custom' }: 
         <option value='reset'>{en ? 'Reset if B wins' : 'B 胜时重置'}</option>
       </select></label>
       {graph.finalMode === 'advantage' && <label>{en ? 'Starting score A ' : 'A 起始比分 '}<input type='number' className={field + ' w-16'} min={1} max={3} value={graph.advantage ?? 1} onChange={e => onChange({ ...graph, advantage: Number(e.target.value) })} /></label>}
+      {final && (
+        <label>
+          {en ? 'Grand final length ' : '总决赛局数 '}
+          <select
+            className={field}
+            value={final.gameType}
+            onChange={event => onChange({
+              ...graph,
+              nodes: graph.nodes.map(node => node.side === 'final' || node.side === 'reset'
+                ? { ...node, gameType: event.target.value as GameType }
+                : node),
+            })}
+          >
+            {games.map(game => <option key={game} value={game}>{game.toUpperCase()}</option>)}
+          </select>
+        </label>
+      )}
       <span className='text-xs'>{en ? 'A: upper champion · B: lower champion' : 'A 为胜者组冠军，B 为败者组冠军'}</span>
     </div>
   );
