@@ -296,15 +296,33 @@ export function buildGraphBracketLayout(graph: MatchGraph): GraphBracketLayout {
   let top = GRAPH_BRACKET_PADDING;
   let dropLayout: GraphBracketDropLayout | null = null;
   const maxLaneWidth = Math.max(...Array.from(lanePlans.values()).map(plan => plan.width));
+  const notesLanePlan = lanePlans.get(activeLanes[0]);
+  const notesContentRight = (notesLanePlan?.width ?? maxLaneWidth) - GRAPH_BRACKET_PADDING;
+  const notesGap = 16;
+  const minimumNotesWidth = 560;
+  let laneTotalWidth = maxLaneWidth;
+  if (mappingLinks.length > 0) {
+    const available = laneTotalWidth - notesContentRight - notesGap - GRAPH_BRACKET_PADDING;
+    if (available < minimumNotesWidth) {
+      laneTotalWidth = notesContentRight + notesGap + minimumNotesWidth + GRAPH_BRACKET_PADDING;
+    }
+  }
+  const notesWidth = mappingLinks.length > 0
+    ? Math.min(1100, laneTotalWidth - notesContentRight - notesGap - GRAPH_BRACKET_PADDING)
+    : 0;
 
   for (const [index, laneId] of activeLanes.entries()) {
     const plan = lanePlans.get(laneId)!;
+    const laneContentHeight = Math.max(
+      plan.height,
+      index === 0 && mappingLinks.length > 0 ? dropHeight + 20 : plan.height,
+    );
     const lane: GraphBracketLane = {
       id: laneId,
       x: GRAPH_BRACKET_PADDING,
       y: top,
-      width: plan.width,
-      height: GRAPH_BRACKET_HEADER_HEIGHT + plan.height,
+      width: laneTotalWidth,
+      height: GRAPH_BRACKET_HEADER_HEIGHT + laneContentHeight,
       headerY: top,
       contentY: top + GRAPH_BRACKET_HEADER_HEIGHT,
     };
@@ -331,13 +349,12 @@ export function buildGraphBracketLayout(graph: MatchGraph): GraphBracketLayout {
     top = lane.y + lane.height + GRAPH_BRACKET_LANE_GAP;
     if (mappingLinks.length > 0 && index === 0) {
       dropLayout = {
-        x: lane.x,
-        y: top,
-        width: Math.max(maxLaneWidth - GRAPH_BRACKET_PADDING, GRAPH_BRACKET_NODE_WIDTH * 2),
+        x: lane.x + notesContentRight + notesGap,
+        y: lane.contentY + 10,
+        width: notesWidth,
         height: dropHeight,
         links: mappingLinks,
       };
-      top += dropHeight + GRAPH_BRACKET_LANE_GAP;
     }
   }
 
@@ -348,6 +365,7 @@ export function buildGraphBracketLayout(graph: MatchGraph): GraphBracketLayout {
   const maxLaneRight = Math.max(
     GRAPH_BRACKET_PADDING,
     ...Array.from(positioned.values()).map(node => node.x + node.width),
+    dropLayout ? dropLayout.x + dropLayout.width : 0,
   );
   const finalX = maxLaneRight + GRAPH_BRACKET_COLUMN_GAP;
   const contentTop = lanes.length > 0 ? lanes[0].contentY : GRAPH_BRACKET_PADDING;

@@ -210,7 +210,7 @@ export function GraphBoard({ preview = false, testMode = false }: { preview?: bo
             </button>
             {viewMode === 'list' && !preview && (
               <button type="button" aria-pressed={ready} onClick={() => setReady(value => !value)} className={`${headerAction} aria-pressed:text-gold-400`}>
-                {ready ? (en ? 'Show all' : '显示全部') : (en ? `Ready (${pending})` : `只看待赛 (${pending})`)}
+                {ready ? (en ? 'Show all' : '显示全部') : (en ? `Pending (${pending})` : `只看待进行 (${pending})`)}
               </button>
             )}
           </div>
@@ -229,7 +229,7 @@ export function GraphBoard({ preview = false, testMode = false }: { preview?: bo
             )}
             <div className="grid gap-2 sm:grid-cols-2">
               <button disabled={isRandomGenerating} onClick={() => void randomGenerateCurrentRoundAllGroups()} className={`${headerAction} disabled:cursor-not-allowed disabled:opacity-50`}>
-                <Dice3 className="size-3.5" />{en ? 'Randomize ready matches' : '随机生成待赛结果'}
+                <Dice3 className="size-3.5" />{en ? 'Randomize pending matches' : '随机生成当前待进行结果'}
               </button>
               <button disabled={isRandomGenerating} onClick={() => void randomGenerateAllGroups()} className={`${headerAction} disabled:cursor-not-allowed disabled:opacity-50`}>
                 <Dice3 className="size-3.5" />{en ? 'Randomize all results' : '随机生成全部赛果'}
@@ -274,7 +274,7 @@ export function GraphBoard({ preview = false, testMode = false }: { preview?: bo
               : match.isBye
                 ? (en ? 'Bye' : '轮空')
                 : match.result === 'pending'
-                  ? (en ? 'Pending' : '待赛')
+                  ? (en ? 'Pending' : '待进行')
                   : (en ? 'Completed' : '已完成');
             return (
               <div
