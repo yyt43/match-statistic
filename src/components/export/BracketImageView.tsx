@@ -4,6 +4,12 @@ import {
   getEliminationBracketView,
   getVisibleBracketRounds,
 } from '../../utils/elimination';
+import { getPlayerDisplayName } from '../../utils/playerProfiles';
+import { resolveGraph } from '../../utils/matchGraph';
+import {
+  GRAPH_BRACKET_HEADER_HEIGHT,
+  buildGraphBracketLayout,
+} from '../../utils/graphBracketLayout';
 
 interface BracketImageViewProps {
   group: TournamentGroup;
@@ -97,24 +103,223 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
   const bracket = group.eliminationBracket;
 
   if (!bracket && group.graph) {
-    const slots = group.graphSlots ?? [];
-    const label = (source: (typeof group.graph.nodes)[number]['a']): string => {
-      if ('slot' in source) return playerMap.get(slots[source.slot] ?? '')?.name ?? (isEnglish ? `Slot ${source.slot + 1}` : `签位 ${source.slot + 1}`);
-      return `${source.node} ${source.result === 'winner' ? (isEnglish ? 'winner' : '胜者') : (isEnglish ? 'loser' : '败者')}`;
+    const displayGroup = group.status === 'setup' || group.matches.length === 0
+      ? resolveGraph({ ...group, matches: [], status: 'in_progress' }, { skipStats: true })
+      : group;
+    const layout = buildGraphBracketLayout(group.graph);
+    const matches = new Map(
+      displayGroup.matches
+        .filter(match => !!match.bracketNodeId)
+        .map(match => [match.bracketNodeId!, match]),
+    );
+    const slots = displayGroup.graphSlots ?? displayGroup.players.map(player => player.id);
+    const sourceLabel = (source: (typeof group.graph.nodes)[number]['a']): string => {
+      if ('slot' in source) {
+        const player = playerMap.get(slots[source.slot] ?? '');
+        return player ? getPlayerDisplayName(player) : (isEnglish ? `Slot ${source.slot + 1}` : `签位 ${source.slot + 1}`);
+      }
+      return `${source.node} ${source.result === 'winner'
+        ? (isEnglish ? 'winner' : '胜者')
+        : (isEnglish ? 'loser' : '败者')}`;
     };
+    const playerName = (playerId: string | null, fallback: string): string => {
+      if (!playerId) return fallback;
+      if (playerId === 'bye') return isEnglish ? 'BYE' : '轮空';
+      const player = playerMap.get(playerId);
+      return player ? getPlayerDisplayName(player) : fallback;
+    };
+    const playerMeta = (playerId: string | null): string => {
+      if (!playerId || playerId === 'bye') return '';
+      const player = playerMap.get(playerId);
+      if (!player) return '';
+      const code = player.participantCode?.trim();
+      const uid = player.profile?.uid?.trim();
+      return [code, uid ? `UID ${uid}` : ''].filter(Boolean).join(' · ');
+    };
+    const sideLabels = isEnglish
+      ? { upper: 'Upper', lower: 'Lower', final: 'Final', reset: 'Reset', custom: 'Bracket' }
+      : { upper: '胜者组', lower: '败者组', final: '总决赛', reset: '重置决赛', custom: '对阵' };
+
     return (
-      <div style={{ padding: 30, background: COLORS.paper, color: COLORS.text, fontFamily: 'system-ui, sans-serif', minWidth: 760 }}>
-        <div style={{ fontSize: 13, letterSpacing: '0.2em', color: COLORS.muted }}>MATCH STATISTIC · {isEnglish ? 'BRACKET' : '淘汰签位表'}</div>
-        <div style={{ marginTop: 10, fontSize: 30, fontWeight: 800 }}>{group.name} · {isEnglish ? 'Bracket' : '淘汰签位表'}</div>
-        <table style={{ width: '100%', marginTop: 22, borderCollapse: 'collapse', fontSize: 15 }}>
-          <thead><tr>{(isEnglish ? ['Match', 'Side', 'Player 1', 'Player 2', 'Score', 'Status'] : ['场次', '组别', '选手 1', '选手 2', '比分', '状态']).map(item => <th key={item} style={{ textAlign: 'left', padding: '10px 8px', borderBottom: `1px solid ${COLORS.divider}`, color: COLORS.muted }}>{item}</th>)}</tr></thead>
-          <tbody>{group.graph.nodes.map(node => {
-            const match = group.matches.find(item => item.bracketNodeId === node.id);
-            const score = match?.result === 'pending' || !match ? '' : `${match.player1Games ?? ''}-${match.player2Games ?? ''}`;
-            const status = !match ? (isEnglish ? 'Waiting' : '待晋级') : match.result === 'pending' ? (isEnglish ? 'Pending' : '待进行') : (isEnglish ? 'Completed' : '已完成');
-            return <tr key={node.id}><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{node.id}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{node.side}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{match ? playerMap.get(match.player1Id)?.name ?? label(node.a) : label(node.a)}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{match?.isBye ? (isEnglish ? 'BYE' : '轮空') : match ? playerMap.get(match.player2Id)?.name ?? label(node.b) : label(node.b)}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{score}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{status}</td></tr>;
-          })}</tbody>
-        </table>
+      <div
+        style={{
+          padding: '30px 34px 26px',
+          background: COLORS.paper,
+          color: COLORS.text,
+          fontFamily: '"Inter", "Noto Sans SC", system-ui, sans-serif',
+          width: layout.width + 68,
+        }}
+      >
+        <div style={{ fontSize: 13, letterSpacing: '0.24em', color: COLORS.muted }}>
+          MATCH STATISTIC · {isEnglish ? 'ELIMINATION BRACKET' : '淘汰签表'}
+        </div>
+        <div style={{ marginTop: 10, fontSize: 32, fontWeight: 800 }}>{group.name} · {isEnglish ? 'Bracket' : '淘汰签表'}</div>
+        <div
+          style={{
+            position: 'relative',
+            marginTop: 22,
+            width: layout.width,
+            height: GRAPH_BRACKET_HEADER_HEIGHT + layout.height,
+          }}
+        >
+          {layout.rounds.map(round => (
+            <div
+              key={round.round}
+              style={{
+                position: 'absolute',
+                left: round.x,
+                top: 0,
+                width: round.width,
+                textAlign: 'center',
+                fontSize: 13,
+                fontWeight: 600,
+                letterSpacing: '0.08em',
+                color: COLORS.muted,
+              }}
+            >
+              {isEnglish ? `Round ${round.round}` : `第 ${round.round} 轮`}
+            </div>
+          ))}
+          <div
+            style={{
+              position: 'relative',
+              marginTop: GRAPH_BRACKET_HEADER_HEIGHT,
+              width: layout.width,
+              height: layout.height,
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}
+              width={layout.width}
+              height={layout.height}
+            >
+              {layout.edges.map(edge => (
+                <path
+                  key={`${edge.to.node.id}-${edge.result}-${edge.from.node.id}`}
+                  data-graph-edge={`${edge.from.node.id}-${edge.result}-${edge.to.node.id}`}
+                  d={edge.path}
+                  fill="none"
+                  stroke={edge.result === 'winner' ? COLORS.upper : COLORS.lower}
+                  strokeOpacity={0.65}
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                />
+              ))}
+            </svg>
+            {layout.nodes.map(({ node, x, y, width, height }) => {
+              const match = matches.get(node.id);
+              const firstId = match?.player1Id ?? null;
+              const secondId = match?.player2Id ?? null;
+              const firstName = match ? playerName(firstId, sourceLabel(node.a)) : sourceLabel(node.a);
+              const secondName = match ? playerName(secondId, sourceLabel(node.b)) : sourceLabel(node.b);
+              const winnerId = match?.result === 'player1'
+                ? match.player1Id
+                : match?.result === 'player2'
+                  ? match.player2Id
+                  : match?.isBye
+                    ? match.player1Id
+                    : null;
+              const renderSide = (playerId: string | null, name: string, side: 1 | 2) => {
+                const winner = !!playerId && winnerId === playerId;
+                const score = side === 1 ? match?.player1Games : match?.player2Games;
+                return (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      top: side === 1 ? 17 : 62,
+                      height: 44,
+                      padding: '4px 34px 4px 10px',
+                      background: winner ? COLORS.winnerRow : 'transparent',
+                      borderLeft: winner ? `2px solid ${COLORS.winnerBorder}` : '2px solid transparent',
+                    }}
+                  >
+                    <div
+                      style={{
+                        overflow: 'hidden',
+                        whiteSpace: 'nowrap',
+                        textOverflow: 'ellipsis',
+                        fontSize: 14,
+                        fontWeight: winner ? 700 : 600,
+                        color: winner ? COLORS.winnerText : playerId ? COLORS.text : COLORS.muted,
+                      }}
+                    >
+                      {name}
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 2,
+                        overflow: 'hidden',
+                        whiteSpace: 'nowrap',
+                        textOverflow: 'ellipsis',
+                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                        fontSize: 9,
+                        color: COLORS.faint,
+                      }}
+                    >
+                      {playerMeta(playerId)}
+                    </div>
+                    {match && match.result !== 'pending' && score !== undefined && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          right: 10,
+                          top: 8,
+                          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                          fontSize: 14,
+                          fontWeight: 700,
+                          color: winner ? COLORS.winnerText : COLORS.text,
+                        }}
+                      >
+                        {score}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+              return (
+                <div
+                  key={node.id}
+                  data-graph-node={node.id}
+                  data-bracket-round={node.round}
+                  style={{
+                    position: 'absolute',
+                    left: x,
+                    top: y,
+                    width,
+                    height,
+                    boxSizing: 'border-box',
+                    overflow: 'hidden',
+                    borderRadius: 10,
+                    border: `1.5px solid ${COLORS.cardBorder}`,
+                    background: COLORS.card,
+                    boxShadow: `0 6px 16px ${COLORS.cardShadow}`,
+                  }}
+                >
+                  <div
+                    style={{
+                      height: 17,
+                      padding: '2px 10px 0',
+                      overflow: 'hidden',
+                      whiteSpace: 'nowrap',
+                      fontSize: 9,
+                      fontWeight: 600,
+                      letterSpacing: '0.04em',
+                      color: COLORS.faint,
+                    }}
+                  >
+                    {node.id} · {sideLabels[node.side]} · {node.gameType.toUpperCase()}
+                  </div>
+                  {renderSide(firstId, firstName, 1)}
+                  <div style={{ position: 'absolute', left: 0, right: 0, top: 61, height: 1, background: COLORS.divider }} />
+                  {renderSide(secondId, secondName, 2)}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     );
   }

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createNewGroup } from '../../store/tournamentFactory';
 import { createEliminationFirstRoundMatches, createOrderedEliminationBracket } from '../../utils/elimination';
+import { generateDouble } from '../../utils/matchGraph';
 import { BracketImageView } from './BracketImageView';
 
 describe('BracketImageView', () => {
@@ -24,5 +25,20 @@ describe('BracketImageView', () => {
     expect(firstRound).not.toContain(awaiting);
     expect(finalRound).toContain(awaiting);
     expect(finalRound).not.toContain(bye);
+  });
+
+  it('renders a graph bracket as a connector diagram instead of a table', () => {
+    const group = createNewGroup('Double export', 4, 3, 'bo3', 'double_elimination');
+    group.players[0].participantCode = 'A01';
+    group.players[0].profile = { uid: '810000001' };
+    const markup = renderToStaticMarkup(createElement(BracketImageView, {
+      group: { ...group, graph: generateDouble(4) },
+      isEnglish: false,
+    }));
+
+    expect(markup).not.toContain('<table');
+    expect(markup).toContain('data-graph-node="G1"');
+    expect(markup).toContain('data-graph-edge=');
+    expect(markup).toContain('UID 810000001');
   });
 });

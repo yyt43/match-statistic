@@ -21,7 +21,7 @@ import {
   getDefaultTiebreakTemplate,
   normalizeTiebreakRules,
 } from '../../utils/tiebreak';
-import { GraphBoard } from '../matches/GraphBoard';
+import { GraphBracketTree } from './GraphBracketTree';
 import { GraphEditor } from './GraphEditor';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { BackupManager } from '../data/BackupManager';
@@ -979,8 +979,18 @@ export function ControlPanel({
                 {isEnglish ? 'Players' : '选手管理'}
               </h2>
             )}
-            {currentGroup.graph ? <GraphBoard preview /> : stageBracketPreview}
+            {!currentGroup.graph && stageBracketPreview}
             <PlayerManagerList />
+            {currentGroup.graph && (
+              <details className="mt-4 rounded-lg border border-slate-700/60 bg-slate-900/30 p-3" open>
+                <summary className="cursor-pointer text-xs font-medium text-slate-200">
+                  {isEnglish ? 'Elimination bracket preview' : '淘汰签表预览'}
+                </summary>
+                <div className="mt-3">
+                  <GraphBracketTree group={currentGroup} isEnglish={isEnglish} />
+                </div>
+              </details>
+            )}
           </section>
         )}
 
