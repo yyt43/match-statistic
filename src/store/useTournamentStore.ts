@@ -109,13 +109,13 @@ export interface CompetitionState {
 
   startTournament: (totalRounds: number) => void;
   startAllGroups: () => void;
-  prepareEliminationBracket: (groupIdx?: number) => void;
-  resetEliminationBracketOrder: (groupIdx?: number) => void;
-  randomizeEliminationBracket: (groupIdx?: number) => void;
-  swapEliminationBracketSlots: (firstIndex: number, secondIndex: number, groupIdx?: number) => void;
-  assignEliminationBracketSlot: (slotIndex: number, playerId: string | null, groupIdx?: number) => void;
-  confirmEliminationBracket: (groupIdx?: number) => void;
-  confirmEliminationBracketsAndStartAll: (groupIndices: number[]) => void;
+  prepareStartBracket: (groupIdx?: number) => void;
+  resetStartBracketOrder: (groupIdx?: number) => void;
+  randomizeStartBracket: (groupIdx?: number) => void;
+  swapStartBracketSlots: (firstIndex: number, secondIndex: number, groupIdx?: number) => void;
+  assignStartBracketSlot: (slotIndex: number, playerId: string | null, groupIdx?: number) => void;
+  confirmStartBracket: (groupIdx?: number) => void;
+  confirmStartBracketsAndStartAll: (groupIndices: number[]) => void;
   getEliminationBracketView: (groupIdx?: number) => EliminationBracketView;
   canChangeEliminationBracketResult: (groupIdx: number, round: number) => boolean;
   generateNextRound: () => void;

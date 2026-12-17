@@ -137,7 +137,7 @@ describe('undoLastRound', () => {
     const competition = createReadyCompetition();
     competition.groups[0].pairingType = 'single_elimination';
     useTournamentStore.setState({ competition });
-    useTournamentStore.getState().confirmEliminationBracket(0);
+    useTournamentStore.getState().confirmStartBracket(0);
 
     const firstRound = useTournamentStore.getState().competition.groups[0];
     const firstRoundNodeIds = firstRound.matches
@@ -173,7 +173,7 @@ describe('undoLastRound', () => {
     const competition = createReadyCompetition();
     competition.groups[0].pairingType = 'single_elimination';
     useTournamentStore.setState({ competition });
-    useTournamentStore.getState().confirmEliminationBracket(0);
+    useTournamentStore.getState().confirmStartBracket(0);
 
     const firstRound = useTournamentStore.getState().competition.groups[0];
     const firstMatch = firstRound.matches.find(match => match.round === 1 && !match.isBye)!;
@@ -199,7 +199,7 @@ describe('undoLastRound', () => {
       player.participantCode = `B${String(index + 1).padStart(2, '0')}`;
     });
     useTournamentStore.setState({ competition });
-    useTournamentStore.getState().confirmEliminationBracket(0);
+    useTournamentStore.getState().confirmStartBracket(0);
 
     const started = useTournamentStore.getState().competition.groups[0];
     const byeMatch = started.matches.find(match => match.isBye)!;
@@ -221,11 +221,11 @@ describe('undoLastRound', () => {
     const competition = createReadyCompetition();
     competition.groups[0].pairingType = 'single_elimination';
     useTournamentStore.setState({ competition });
-    useTournamentStore.getState().confirmEliminationBracket(0);
+    useTournamentStore.getState().confirmStartBracket(0);
 
     const firstConfirmation = useTournamentStore.getState().competition.groups[0];
     const matchIds = firstConfirmation.matches.map(match => match.id);
-    useTournamentStore.getState().confirmEliminationBracket(0);
+    useTournamentStore.getState().confirmStartBracket(0);
     const secondConfirmation = useTournamentStore.getState().competition.groups[0];
 
     expect(secondConfirmation.matches.map(match => match.id)).toEqual(matchIds);

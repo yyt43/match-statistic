@@ -36,7 +36,10 @@ export function createTournamentActions(
     const idx = competition.currentGroupIndex;
     if (!validateRoster(competition).valid) return;
     const currentGroup = competition.groups[idx];
-    if (currentGroup?.pairingType === 'single_elimination' && !currentGroup.eliminationBracket?.lockedAt) return;
+    if (
+      (currentGroup?.pairingType === 'single_elimination' && !currentGroup.eliminationBracket?.lockedAt)
+      || (currentGroup?.pairingType === 'double_elimination' && !currentGroup.graphSlotsLockedAt)
+    ) return;
     let updated = startTournamentForGroup(competition, idx, totalRounds);
     updated = {
       ...updated,
@@ -71,8 +74,10 @@ export function createTournamentActions(
       return !!group
         && group.status === 'setup'
         && group.players.length >= 2
-        && group.pairingType === 'single_elimination'
-        && !group.eliminationBracket?.lockedAt;
+        && (
+          (group.pairingType === 'single_elimination' && !group.eliminationBracket?.lockedAt)
+          || (group.pairingType === 'double_elimination' && !group.graphSlotsLockedAt)
+        );
     });
     if (hasUnconfirmedEliminationGroup) return;
     let updated = startAllGroupsInCompetition(competition, stageIndices);
@@ -88,7 +93,10 @@ export function createTournamentActions(
     for (const i of targetIndices) {
       const g = updated.groups[i];
       if (!g) continue;
-      if (g.pairingType === 'single_elimination' && !g.eliminationBracket?.lockedAt) continue;
+      if (
+        (g.pairingType === 'single_elimination' && !g.eliminationBracket?.lockedAt)
+        || (g.pairingType === 'double_elimination' && !g.graphSlotsLockedAt)
+      ) continue;
       if (g.status === 'in_progress' && g.currentRound === 0) {
         try {
           updated = generateNextRoundForCompetition(updated, i);

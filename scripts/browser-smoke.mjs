@@ -631,8 +631,14 @@ async function runDoubleEliminationSmoke(browser) {
     const format = workspacePanel(page, 'format');
     await format.getByRole('button', { name: 'Double elimination', exact: true }).click();
     await format.getByRole('button', { name: 'Apply to this group', exact: true }).click();
+    await format.getByText('Double-elimination final rules', { exact: true }).waitFor();
+    await format.getByText('Rounds (auto-calculated)', { exact: true }).waitFor();
+    await format.getByRole('button', { name: 'BO5', exact: true }).first().click();
+    await format.getByRole('button', { name: 'Apply to this group', exact: true }).click();
     const players = workspacePanel(page, 'players');
-    await players.locator('[data-testid="graph-bracket-tree"]').waitFor();
+    if (await players.locator('[data-testid="graph-bracket-tree"]').count() > 0) {
+      throw new Error('The player-management panel still embeds a bracket preview.');
+    }
     const uidIndex = await players.locator('input').evaluateAll(inputs =>
       inputs.findIndex(input => input.value === '810000001')
     );
@@ -653,11 +659,38 @@ async function runDoubleEliminationSmoke(browser) {
     await workspacePanel(page, 'data').getByRole('button', { name: 'Start all groups', exact: true }).click();
     const startDialog = page.getByRole('dialog').filter({ hasText: 'Confirm tournament information' });
     await startDialog.getByRole('button', { name: 'Confirm and start', exact: true }).click();
+    const bracketDialog = page.getByRole('dialog').filter({ hasText: 'Set double-elimination bracket' });
+    await bracketDialog.locator('[data-testid="graph-bracket-tree"]').waitFor();
+    await bracketDialog.getByText('Upper-bracket drops enter these matches', { exact: true }).waitFor();
+    const slotButtons = bracketDialog.locator('[data-graph-slot]');
+    const slotsBefore = await slotButtons.evaluateAll(buttons => buttons.map(button => button.textContent?.trim()));
+    await slotButtons.nth(0).click();
+    await slotButtons.nth(1).click();
+    const slotsAfter = await slotButtons.evaluateAll(buttons => buttons.map(button => button.textContent?.trim()));
+    if (JSON.stringify(slotsBefore) === JSON.stringify(slotsAfter)) {
+      throw new Error('Double-elimination slot swap did not change the opening slots.');
+    }
+    await bracketDialog.getByRole('button', { name: 'Redraw', exact: true }).click();
+    await bracketDialog.getByRole('button', { name: 'Confirm and start', exact: true }).click();
     const matches = workspacePanel(page, 'matches');
     await matches.getByRole('heading', { name: /Double elimination match list/, exact: false }).waitFor();
     await matches.getByText('UID 810000099', { exact: true }).first().waitFor();
     await matches.getByRole('button', { name: 'Bracket', exact: true }).click();
     await matches.locator('[data-testid="graph-bracket-tree"]').waitFor();
+    await matches.getByText('Upper-bracket drops enter these matches', { exact: true }).waitFor();
+    const clipped = await matches.locator('[data-graph-node]').evaluateAll(nodes =>
+      nodes.filter(node => {
+        const box = node.getBoundingClientRect();
+        return node.scrollHeight > node.clientHeight + 1
+          || Array.from(node.querySelectorAll('button')).some(button => {
+            const child = button.getBoundingClientRect();
+            return child.top < box.top - 1 || child.bottom > box.bottom + 1;
+          });
+      }).length
+    );
+    if (clipped > 0) {
+      throw new Error(`Double-elimination bracket has ${clipped} clipped match cards.`);
+    }
     await matches.getByRole('button', { name: 'Match list', exact: true }).click();
     await matches.getByText('#G1', { exact: true }).waitFor();
 
@@ -667,6 +700,12 @@ async function runDoubleEliminationSmoke(browser) {
     await preview.locator('[data-graph-node]').first().waitFor();
     if (await preview.locator('table').count() > 0) {
       throw new Error('Double-elimination bracket export is still rendered as a table.');
+    }
+    const exportClipped = await preview.locator('[data-graph-node]').evaluateAll(nodes =>
+      nodes.filter(node => node.scrollHeight > node.clientHeight + 1).length
+    );
+    if (exportClipped > 0) {
+      throw new Error(`Double-elimination bracket PNG has ${exportClipped} clipped match cards.`);
     }
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   } finally {

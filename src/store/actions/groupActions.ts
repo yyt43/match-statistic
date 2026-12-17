@@ -7,7 +7,13 @@ import type {
   TiebreakTemplate,
   TournamentGroup,
 } from '../../types';
-import { generateDouble } from '../../utils/matchGraph';
+import {
+  applyGraphRoundGameTypes,
+  createStandardDoubleGraph,
+  getGraphRoundCount,
+  getGraphRoundGameTypes,
+  graphSizeForPlayers,
+} from '../../utils/matchGraph';
 import type { StoreGet, StoreSet } from './actionTypes';
 import { createNewGroup, generateId } from '../tournamentFactory';
 import { getSingleEliminationRounds } from '../../utils/swissPairing';
@@ -195,13 +201,32 @@ export function createGroupActions(
         }
         const count = Math.max(2, Math.min(200, config.playerCount));
         const players = resizePlayers(group.players, count);
+        const isGraph = config.pairingType === 'double_elimination' || config.pairingType === 'custom';
+        let graph = isGraph
+          ? (config.graph ?? (config.pairingType === 'double_elimination'
+            ? createStandardDoubleGraph(count, config.gameType, group.graph)
+            : { size: count, nodes: [], finalMode: 'single' as const }))
+          : undefined;
+        if (
+          graph
+          && config.pairingType === 'double_elimination'
+          && graph.size !== graphSizeForPlayers(count)
+        ) {
+          graph = createStandardDoubleGraph(count, config.gameType, graph, config.roundGameTypes);
+        }
+        if (graph && config.pairingType === 'double_elimination' && config.roundGameTypes) {
+          graph = applyGraphRoundGameTypes(graph, config.roundGameTypes, config.gameType);
+        }
         const totalRounds = config.pairingType === 'single_elimination'
           ? getSingleEliminationRounds(count)
-          : Math.max(1, Math.min(20, config.rounds));
-        const finalRoundGameTypes = config.roundGameTypes
-          && config.roundGameTypes.length === totalRounds
-          ? [...config.roundGameTypes]
-          : new Array(totalRounds).fill(config.gameType);
+          : config.pairingType === 'double_elimination' && graph
+            ? getGraphRoundCount(graph)
+            : Math.max(1, Math.min(20, config.rounds));
+        const finalRoundGameTypes = graph
+          ? getGraphRoundGameTypes(graph, config.gameType)
+          : config.roundGameTypes && config.roundGameTypes.length === totalRounds
+            ? [...config.roundGameTypes]
+            : new Array(totalRounds).fill(config.gameType);
         const template = config.tiebreakTemplate
           ?? (group.tiebreakTemplate === 'custom'
             ? 'custom'
@@ -216,9 +241,13 @@ export function createGroupActions(
           gameType: config.gameType,
           pairingType: config.pairingType,
           eliminationBracket: undefined,
-          graph: config.pairingType === 'double_elimination' || config.pairingType === 'custom'
-            ? (config.graph ?? generateDouble(Math.pow(2, Math.ceil(Math.log2(count)))))
-            : undefined,
+          graph,
+          graphSlots: undefined,
+          graphSlotsLockedAt: undefined,
+          graphHistory: undefined,
+          matches: [],
+          currentRound: 0,
+          status: 'setup' as const,
           tiebreakTemplate: template,
           tiebreakRules: rules,
           roundGameTypes: finalRoundGameTypes,
@@ -300,6 +329,13 @@ export function createGroupActions(
         totalRounds,
         roundGameTypes,
         eliminationBracket: undefined,
+        graph: undefined,
+        graphSlots: undefined,
+        graphSlotsLockedAt: undefined,
+        graphHistory: undefined,
+        matches: [],
+        currentRound: 0,
+        status: 'setup' as const,
       };
       persist({ ...competition, groups }, '修改配对方式');
     },

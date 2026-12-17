@@ -1,9 +1,41 @@
-import type { GraphNode, GraphSource, Match, MatchGraph, Player, TournamentGroup } from '../types';
+import type { GameType, GraphNode, GraphSource, Match, MatchGraph, Player, TournamentGroup } from '../types';
 import { getEliminationByeWins } from './elimination';
 import { calculateAllWinRates } from './swissPairing';
 
 const validSize = (n: number) => Number.isInteger(n) && n >= 2 && n <= 65536;
 const validRound = (n: number) => Number.isInteger(n) && n > 0 && n <= 131072;
+
+export function graphSizeForPlayers(playerCount: number): number {
+  let size = 2;
+  while (size < Math.max(2, playerCount)) size *= 2;
+  return size;
+}
+
+export function getGraphRoundCount(graph: MatchGraph | undefined): number {
+  return Math.max(1, ...(graph?.nodes ?? []).map(node => node.round));
+}
+
+export function getGraphRoundGameTypes(graph: MatchGraph, fallback: GameType = 'bo3'): GameType[] {
+  const rounds = getGraphRoundCount(graph);
+  return Array.from({ length: rounds }, (_, index) => {
+    const round = index + 1;
+    return graph.nodes.find(node => node.round === round)?.gameType ?? fallback;
+  });
+}
+
+export function applyGraphRoundGameTypes(
+  graph: MatchGraph,
+  gameTypes: GameType[],
+  fallback: GameType = 'bo3',
+): MatchGraph {
+  return {
+    ...graph,
+    nodes: graph.nodes.map(node => ({
+      ...node,
+      gameType: gameTypes[node.round - 1] ?? fallback,
+    })),
+  };
+}
 
 // Kahn's algorithm keeps imported graphs independent of row order and recursion depth.
 function topology(nodes: GraphNode[]) {
@@ -127,6 +159,39 @@ export function generateDouble(size: number, lowerCount = 0): MatchGraph {
   add('final', upper[0], lower[0], 2);
   nodes[nodes.length - 1].winnerRank = 1;
   return { size, nodes, finalMode: 'single' };
+}
+
+export function createStandardDoubleGraph(
+  playerCount: number,
+  gameType: GameType = 'bo3',
+  previous?: MatchGraph,
+  roundGameTypes?: GameType[],
+): MatchGraph {
+  const graph = generateDouble(graphSizeForPlayers(playerCount));
+  const types = roundGameTypes ?? getGraphRoundGameTypes(previous ?? graph, gameType);
+  const nodes = applyGraphRoundGameTypes(graph, types, gameType).nodes;
+  const finalMode = previous?.finalMode ?? 'single';
+  if (finalMode === 'reset') {
+    const final = nodes.find(node => node.side === 'final');
+    if (final) {
+      nodes.push({
+        id: 'N1',
+        round: final.round + 1,
+        side: 'reset',
+        gameType: final.gameType,
+        a: { node: final.id, result: 'winner' },
+        b: { node: final.id, result: 'loser' },
+        winnerRank: 1,
+        loserRank: 2,
+      });
+    }
+  }
+  return {
+    ...graph,
+    nodes,
+    finalMode,
+    advantage: finalMode === 'advantage' ? previous?.advantage ?? 1 : undefined,
+  };
 }
 
 type Outcome = { winner: string | null; loser: string | null };

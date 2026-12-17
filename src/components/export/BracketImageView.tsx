@@ -10,6 +10,7 @@ import {
   GRAPH_BRACKET_HEADER_HEIGHT,
   buildGraphBracketLayout,
 } from '../../utils/graphBracketLayout';
+import { GraphBracketImageView } from './GraphBracketImageView';
 
 interface BracketImageViewProps {
   group: TournamentGroup;
@@ -101,6 +102,10 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
   const view = getEliminationBracketView(group);
   const playerMap = new Map(group.players.map(player => [player.id, player]));
   const bracket = group.eliminationBracket;
+
+  if (!bracket && group.graph) {
+    return <GraphBracketImageView group={group} isEnglish={isEnglish} />;
+  }
 
   if (!bracket && group.graph) {
     const displayGroup = group.status === 'setup' || group.matches.length === 0
