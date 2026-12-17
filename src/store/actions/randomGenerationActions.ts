@@ -1,6 +1,7 @@
 import type { StoreGet, StoreSet } from './actionTypes';
 import { getRoundGameType, PairingBlockedError } from '../../utils/swissPairing';
 import { applyMatchResultFast, generateNextRoundFast, recalculateRanking, yieldToMain } from '../gameFlow';
+import { scoreGraphNode } from '../scoreGraph';
 import type { CompetitionState } from '../useTournamentStore';
 import type { TournamentCompetition, TournamentGroup } from '../../types';
 
@@ -31,6 +32,35 @@ function randomizeRound(group: TournamentGroup, round: number): TournamentGroup 
     );
   }
   return group;
+}
+
+function randomScoreForGraph(group: TournamentGroup, match: TournamentGroup['matches'][number]) {
+  const node = group.graph?.nodes.find(item => item.id === match.bracketNodeId);
+  if (!node) return null;
+  const target = (Number(node.gameType.slice(2)) + 1) / 2;
+  const minimum = node.side === 'final' && group.graph?.finalMode === 'advantage'
+    ? group.graph.advantage ?? 1
+    : 0;
+  const loser = target <= 1 ? 0 : Math.floor(Math.random() * target);
+  return Math.random() < 0.5
+    ? { left: target, right: Math.max(minimum, loser) }
+    : { left: Math.max(minimum, loser), right: target };
+}
+
+function randomizeGraph(competition: TournamentCompetition, groupIndex: number): TournamentCompetition {
+  let next = competition;
+  // A graph can expose later matches only after its predecessors are scored.
+  // Keep resolving ready nodes until no pending match has two players.
+  for (;;) {
+    const group = next.groups[groupIndex];
+    const match = group?.matches.find(item => item.result === 'pending' && !item.isBye && item.bracketNodeId
+      && item.player1Id !== 'bye' && item.player2Id !== 'bye');
+    if (!group || !match) return next;
+    const score = randomScoreForGraph(group, match);
+    if (!score) return next;
+    next = scoreGraphNode({ ...next, currentGroupIndex: groupIndex }, match.bracketNodeId!, score.left, score.right);
+    if (next === competition) return next;
+  }
 }
 
 type RandomGenerationActionKey = 'randomGenerateAllGroups' | 'randomGenerateCurrentRoundAllGroups';
@@ -93,7 +123,11 @@ export function createRandomGenerationActions(
       const { competition, isRandomGenerating } = get();
       if (isRandomGenerating) return;
       const totalSteps = competition.groups.reduce(
-        (steps, group) => steps + (group.status === 'in_progress' ? group.totalRounds : 0),
+        (steps, group) => steps + (group.status === 'in_progress'
+          ? group.graph
+            ? group.matches.filter(match => match.result === 'pending' && !match.isBye).length
+            : group.totalRounds
+          : 0),
         0,
       );
       if (totalSteps === 0) return;
@@ -103,7 +137,18 @@ export function createRandomGenerationActions(
         let doneSteps = 0;
 
         for (const [index, group] of competition.groups.entries()) {
-          if (group.graph || group.status !== 'in_progress') continue;
+          if (group.status !== 'in_progress') continue;
+
+          if (group.graph) {
+            const before = updatedGroups[index];
+            const graphCompetition = randomizeGraph({ ...competition, groups: updatedGroups }, index);
+            updatedGroups[index] = graphCompetition.groups[index];
+            doneSteps += Math.max(1, updatedGroups[index].matches.filter(match => match.result !== 'pending').length
+              - before.matches.filter(match => match.result !== 'pending').length);
+            reportProgress(Math.min(doneSteps, totalSteps));
+            await yieldToMain();
+            continue;
+          }
 
           let updatedGroup = copyGroupForGeneration(group);
           for (let round = 1; round <= group.totalRounds; round++) {
@@ -138,14 +183,18 @@ export function createRandomGenerationActions(
       if (isRandomGenerating) return;
       const workGroups = competition.groups
         .map((group, index) => ({ group, index }))
-        .filter(({ group }) => !group.graph && group.status === 'in_progress' && group.currentRound > 0);
+        .filter(({ group }) => group.status === 'in_progress' && (group.graph || group.currentRound > 0));
       if (workGroups.length === 0) return;
 
       await runGeneration(competition, workGroups.length, '随机生成当前轮赛果', async reportProgress => {
         const updatedGroups = [...competition.groups];
         for (const [step, { group, index }] of workGroups.entries()) {
-          const updatedGroup = randomizeRound(copyGroupForGeneration(group), group.currentRound);
-          updatedGroups[index] = recalculateRanking(updatedGroup);
+          if (group.graph) {
+            updatedGroups[index] = randomizeGraph({ ...competition, groups: updatedGroups }, index).groups[index];
+          } else {
+            const updatedGroup = randomizeRound(copyGroupForGeneration(group), group.currentRound);
+            updatedGroups[index] = recalculateRanking(updatedGroup);
+          }
           reportProgress(step + 1);
           await yieldToMain();
         }

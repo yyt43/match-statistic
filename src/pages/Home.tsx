@@ -524,7 +524,7 @@ function WorkspacePanels({ isSetup, testMode, previewAction, exportActions, onSh
             aria-label={isEnglish ? 'Matches' : '对阵'}
             className={'min-w-0 xl:col-start-2 xl:row-start-1 xl:block ' + panelVisibility('matches')}
           >
-            {graphGroup.graph ? <GraphBoard key={graphGroup.id} /> : <MatchList testMode={testMode} />}
+            {graphGroup.graph ? <GraphBoard key={graphGroup.id} testMode={testMode} /> : <MatchList testMode={testMode} />}
           </section>
           <section
             id="workspace-ranking"

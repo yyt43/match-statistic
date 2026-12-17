@@ -35,7 +35,7 @@ import { EliminationBracketTree } from './EliminationBracketTree';
 import { CompetitionRulesSummary } from './CompetitionRulesSummary';
 import { StageAdvancementPanel } from './StageAdvancementPanel';
 import { FinalStandingsPanel } from './FinalStandingsPanel';
-import { getCompetitionKind, getOrderedStages, getStageGroups } from '../../utils/multiStage';
+import { getCompetitionKind, getCurrentStageGroupIndices, getOrderedStages, getStageGroups } from '../../utils/multiStage';
 import { getUnconfirmedUpstreamStageIds } from '../../utils/advancement';
 import { isFinalRoundScored } from '../../store/competitionState';
 
@@ -303,7 +303,12 @@ export function ControlPanel({
   const isInProgress = currentGroup.status === 'in_progress';
   const isCompleted = currentGroup.status === 'completed';
   // 最后一轮录满后不再自动结束，这里给用户一个显式的确认入口。
-  const canConfirmFinish = isFinalRoundScored(currentGroup);
+  const finishScopeGroups = useMemo(() => {
+    const indices = getCurrentStageGroupIndices(competition) ?? [competition.currentGroupIndex];
+    return indices.map(index => competition.groups[index]).filter(Boolean);
+  }, [competition]);
+  const canConfirmFinish = finishScopeGroups.length > 0
+    && finishScopeGroups.every(group => group.status === 'completed' || isFinalRoundScored(group));
   const roundUndoMode = resolveRoundUndoMode(currentGroup.currentRound, currentGroup.matches);
   // 底部录分入口只看当前小组：后续赛段还没开赛时不应出现录入按钮。
   const currentGroupHasRound = currentGroup.currentRound > 0;
@@ -1143,8 +1148,12 @@ export function ControlPanel({
       <ConfirmDialog
         isOpen={showFinishConfirm}
         onClose={() => setShowFinishConfirm(false)}
-        title={t.confirmFinishTitle}
-        message={formatText(t.confirmFinishMsg, { round: currentGroup.currentRound })}
+        title={finishScopeGroups.length > 1 ? (isEnglish ? 'Confirm all groups finished' : '确认全部小组结束比赛') : t.confirmFinishTitle}
+        message={finishScopeGroups.length > 1
+          ? (isEnglish
+            ? `This will lock results for all ${finishScopeGroups.length} groups in the current stage.`
+            : `确认后将锁定当前赛段全部 ${finishScopeGroups.length} 个小组的赛果。`)
+          : formatText(t.confirmFinishMsg, { round: currentGroup.currentRound })}
         confirmText={t.confirmFinishNow}
         onConfirm={() => {
           setShowFinishConfirm(false);

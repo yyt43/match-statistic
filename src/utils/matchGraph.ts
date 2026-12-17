@@ -174,9 +174,16 @@ export function resolveGraph(group: TournamentGroup, options?: { skipStats?: boo
     const a = lookup(n.a);
     const b = lookup(n.b);
     if (a === undefined || b === undefined) continue;
-    if (n.side === 'reset' && 'node' in n.a && results.get(n.a.node)?.winner !== prior.get(n.a.node)?.player2Id) {
-      results.set(n.id, empty);
-      continue;
+    if (n.side === 'reset' && 'node' in n.a) {
+      // A reset match is created only after the original grand final was won
+      // by its lower-bracket finalist. On the first recalculation there is no
+      // prior reset match yet, so checking its player2Id would suppress the
+      // reset forever.
+      const finalMatch = prior.get(n.a.node);
+      if (!finalMatch || finalMatch.result !== 'player2') {
+        results.set(n.id, empty);
+        continue;
+      }
     }
     currentRound = Math.max(currentRound, n.round);
     if (!a && !b) { results.set(n.id, empty); continue; }

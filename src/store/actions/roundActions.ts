@@ -12,6 +12,7 @@ import {
 } from '../../utils/advancement';
 import { logAudit } from '../../utils/auditLog';
 import { saveSnapshot } from '../../utils/storage/snapshot';
+import { getCurrentStageGroupIndices } from '../../utils/multiStage';
 import type { CompetitionState } from '../useTournamentStore';
 
 
@@ -589,62 +590,75 @@ export function createRoundActions(
 
   confirmGroupFinish: (groupIdx?: number) => {
     const { competition } = get();
-    const idx = groupIdx ?? competition.currentGroupIndex;
-    const group = competition.groups[idx];
-    if (!group || group.graph) return;
-    const lockedMessage = getStageResultLockMessage(competition, group.stageId);
+    const indices = groupIdx === undefined
+      ? (getCurrentStageGroupIndices(competition) ?? [competition.currentGroupIndex])
+      : [groupIdx];
+    const groups = indices.map(index => competition.groups[index]).filter(Boolean);
+    const lockedMessage = groups
+      .map(group => getStageResultLockMessage(competition, group.stageId))
+      .find(Boolean);
     if (lockedMessage) {
       set({ actionError: lockedMessage });
       return;
     }
-    if (group.status === 'completed') return;
-    if (!isFinalRoundScored(group)) {
+    const incomplete = groups.find(group => group.status !== 'completed'
+      && !isFinalRoundScored(group));
+    if (incomplete) {
       set({ actionError: CONFIRM_FINISH_REQUIRES_FINAL_ROUND });
       return;
     }
 
     const updatedGroups = [...competition.groups];
-    updatedGroups[idx] = { ...group, status: 'completed' };
+    for (const index of indices) {
+      const group = updatedGroups[index];
+      if (group && group.status !== 'completed') updatedGroups[index] = { ...group, status: 'completed' };
+    }
     const updated = { ...competition, groups: updatedGroups };
     set(
       { competition: updated, actionError: null },
-      { label: `确认结束比赛·${group.name}` }
+      { label: `确认结束比赛·${groups.map(group => group.name).join('、')}` }
     );
-    void logAudit('tournament-finish', `Group ${group.name} confirmed finished`, {
-      name: group.name,
-      groupId: group.id,
-      round: group.currentRound,
+    void logAudit('tournament-finish', `Groups confirmed finished: ${groups.map(group => group.name).join(', ')}`, {
+      groups: groups.map(group => `${group.name}#${group.id}@${group.currentRound}`).join(','),
     });
     try {
-      void saveSnapshot(updated, `${group.name}·确认结束`, { replaceSameLabel: true });
+      void saveSnapshot(updated, `${groups.map(group => group.name).join('、')}·确认结束`, { replaceSameLabel: true });
     } catch { /* 快照失败不影响主流程 */ }
   },
 
   undoGroupFinish: (groupIdx?: number) => {
     const { competition } = get();
-    const idx = groupIdx ?? competition.currentGroupIndex;
-    const group = competition.groups[idx];
-    if (!group || group.graph || group.status !== 'completed') return;
-    const lockedMessage = getStageResultLockMessage(competition, group.stageId);
+    const indices = groupIdx === undefined
+      ? (getCurrentStageGroupIndices(competition) ?? [competition.currentGroupIndex])
+      : [groupIdx];
+    const groups = indices.map(index => competition.groups[index]).filter(Boolean);
+    if (groups.length === 0 || groups.every(group => group.status !== 'completed')) return;
+    const lockedMessage = groups
+      .map(group => getStageResultLockMessage(competition, group.stageId))
+      .find(Boolean);
     if (lockedMessage) {
       set({ actionError: lockedMessage });
       return;
     }
 
     const updatedGroups = [...competition.groups];
-    updatedGroups[idx] = { ...group, status: 'in_progress' };
+    for (const index of indices) {
+      const group = updatedGroups[index];
+      if (group?.status === 'completed' && !group.graph) updatedGroups[index] = { ...group, status: 'in_progress' };
+    }
     const updated = { ...competition, groups: updatedGroups };
     set(
       {
         competition: updated,
         actionError: null,
-        viewRound: group.currentRound > 0 ? group.currentRound : 0,
+        viewRound: competition.groups[competition.currentGroupIndex].currentRound > 0
+          ? competition.groups[competition.currentGroupIndex].currentRound
+          : 0,
       },
-      { label: `撤回比赛结束·${group.name}` }
+      { label: `撤回比赛结束·${groups.map(group => group.name).join('、')}` }
     );
-    void logAudit('tournament-undo-finish', `Group ${group.name} finish reverted`, {
-      name: group.name,
-      groupId: group.id,
+    void logAudit('tournament-undo-finish', `Groups finish reverted: ${groups.map(group => group.name).join(', ')}`, {
+      groups: groups.map(group => `${group.name}#${group.id}`).join(','),
     });
   }
   };
