@@ -145,7 +145,7 @@ export const translations = {
     eliminatedMark: '（淘汰）',
     champion: '冠军',
     byeResult: '轮空',
-    pendingResult: '待定',
+    pendingResult: '待进行',
     drawResult: '双负',
     player1Win: '选手1胜',
     player2Win: '选手2胜',

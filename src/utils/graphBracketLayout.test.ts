@@ -14,6 +14,13 @@ describe('buildGraphBracketLayout', () => {
       new Set(['upper', 'lower', 'final']),
     );
     expect(layout.dropLinks?.links.length ?? 0).toBeGreaterThan(0);
+    const upperLane = layout.lanes.find(lane => lane.id === 'upper')!;
+    const lowerLane = layout.lanes.find(lane => lane.id === 'lower')!;
+    expect(layout.dropLinks!.y).toBeGreaterThanOrEqual(upperLane.contentY);
+    expect(layout.dropLinks!.y + layout.dropLinks!.height).toBeLessThanOrEqual(
+      upperLane.y + upperLane.height,
+    );
+    expect(layout.dropLinks!.y + layout.dropLinks!.height).toBeLessThan(lowerLane.y);
     expect(layout.edges.every(edge => edge.from.lane === edge.to.lane)).toBe(true);
     expect(layout.finalEdges.every(edge => edge.to.lane === 'final')).toBe(true);
     expect(layout.edges.length + layout.finalEdges.length + (layout.dropLinks?.links.length ?? 0)).toBe(

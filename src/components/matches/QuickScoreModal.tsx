@@ -275,7 +275,7 @@ export function QuickScoreModal({ isOpen, onClose }: QuickScoreModalProps) {
       return `${isEnglish ? 'Right win' : '右胜'}${score}`;
     }
     if (entry.match.result === 'draw') return formatRecordedDoubleLoss(entry.match, isEnglish);
-    return isEnglish ? 'Pending' : '待录';
+    return isEnglish ? 'Pending' : '待进行';
   };
 
   return (
@@ -334,7 +334,7 @@ export function QuickScoreModal({ isOpen, onClose }: QuickScoreModalProps) {
             <div className="grid grid-cols-3 gap-1.5">
               {([
                 ['all', isEnglish ? 'All' : '全部'],
-                ['pending', isEnglish ? 'Pending' : '待录'],
+                ['pending', isEnglish ? 'Pending' : '待进行'],
                 ['completed', isEnglish ? 'Completed' : '已完成'],
               ] as const).map(([value, label]) => (
                 <button
@@ -595,7 +595,7 @@ export function QuickScoreModal({ isOpen, onClose }: QuickScoreModalProps) {
                   onClick={jumpToNextPending}
                   className="w-full rounded-lg border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-xs text-sky-300 hover:bg-sky-500/20"
                 >
-                  {isEnglish ? 'Jump to next pending match' : '跳到下一场待录比赛'}
+                  {isEnglish ? 'Jump to next pending match' : '跳到下一场待进行比赛'}
                 </button>
               )}
             </div>
@@ -627,7 +627,7 @@ export function QuickScoreModal({ isOpen, onClose }: QuickScoreModalProps) {
             <Keyboard className="h-3.5 w-3.5" />
             {isEnglish
               ? '1/2 straight wins · 3+ other scores · D double loss · N next pending · ← → switch match'
-              : '1/2 直落 · 3+ 其他比分 · D 双负 · N 下一场待录 · ← → 切换比赛'}
+              : '1/2 直落 · 3+ 其他比分 · D 双负 · N 下一场待进行 · ← → 切换比赛'}
           </span>
           <button
             onClick={onClose}
