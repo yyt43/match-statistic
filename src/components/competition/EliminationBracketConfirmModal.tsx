@@ -4,7 +4,10 @@ import { useTournamentStore } from '../../store/useTournamentStore';
 import { useShallow } from 'zustand/react/shallow';
 import type { TournamentGroup } from '../../types';
 import { EliminationBracketTree } from './EliminationBracketTree';
+import { GraphBracketTree } from './GraphBracketTree';
 import { pairPlayersFromBracket, validateEliminationBracket } from '../../utils/elimination';
+import { validateGraph } from '../../utils/matchGraph';
+import { validateGraphBracketSlots } from '../../utils/graphBracketSetup';
 import { getPlayerDisplayName, validateRoster } from '../../utils/playerProfiles';
 import { useLanguagePreference } from '../../i18n/context';
 
@@ -19,6 +22,12 @@ interface EliminationBracketConfirmModalProps {
 
 type EditMode = 'swap' | 'assign';
 
+function isBracketGroup(group: TournamentGroup | undefined): group is TournamentGroup {
+  return !!group
+    && group.status === 'setup'
+    && (group.pairingType === 'single_elimination' || group.pairingType === 'double_elimination');
+}
+
 export function EliminationBracketConfirmModal({
   isOpen,
   onClose,
@@ -29,17 +38,17 @@ export function EliminationBracketConfirmModal({
 }: EliminationBracketConfirmModalProps) {
   const competition = useTournamentStore(state => state.competition);
   const {
-    prepareEliminationBracket,
-    resetEliminationBracketOrder,
-    randomizeEliminationBracket,
-    swapEliminationBracketSlots,
-    assignEliminationBracketSlot,
+    prepareStartBracket,
+    resetStartBracketOrder,
+    randomizeStartBracket,
+    swapStartBracketSlots,
+    assignStartBracketSlot,
   } = useTournamentStore(useShallow(state => ({
-    prepareEliminationBracket: state.prepareEliminationBracket,
-    resetEliminationBracketOrder: state.resetEliminationBracketOrder,
-    randomizeEliminationBracket: state.randomizeEliminationBracket,
-    swapEliminationBracketSlots: state.swapEliminationBracketSlots,
-    assignEliminationBracketSlot: state.assignEliminationBracketSlot,
+    prepareStartBracket: state.prepareStartBracket,
+    resetStartBracketOrder: state.resetStartBracketOrder,
+    randomizeStartBracket: state.randomizeStartBracket,
+    swapStartBracketSlots: state.swapStartBracketSlots,
+    assignStartBracketSlot: state.assignStartBracketSlot,
   })));
   const [activeGroupIndex, setActiveGroupIndex] = useState(groupIndices[0] ?? 0);
   const [editMode, setEditMode] = useState<EditMode>('swap');
@@ -50,6 +59,8 @@ export function EliminationBracketConfirmModal({
   const isEnglish = language === 'en';
 
   const group: TournamentGroup | undefined = competition.groups[activeGroupIndex];
+  const isDouble = group?.pairingType === 'double_elimination';
+  const isSingle = group?.pairingType === 'single_elimination';
 
   useEffect(() => {
     if (!isOpen) return;
@@ -61,16 +72,17 @@ export function EliminationBracketConfirmModal({
   }, [competition.currentGroupIndex, groupIndices, isOpen]);
 
   useEffect(() => {
-    if (!isOpen || !group || group.pairingType !== 'single_elimination') return;
-    if (!group.eliminationBracket) {
-      prepareEliminationBracket(activeGroupIndex);
+    if (!isOpen || !group || !isBracketGroup(group)) return;
+    if (isDouble && !group.graphSlots) {
+      prepareStartBracket(activeGroupIndex);
+    } else if (isSingle && !group.eliminationBracket) {
+      prepareStartBracket(activeGroupIndex);
     }
-  }, [activeGroupIndex, group, isOpen, prepareEliminationBracket]);
+  }, [activeGroupIndex, group, isDouble, isSingle, isOpen, prepareStartBracket]);
 
   const rosterValidation = useMemo(() => validateRoster(competition), [competition]);
   const bracket = group?.eliminationBracket;
-  // 只打一轮的赛段按签表槽位成对展示，签位被调整过时名单顺序已经不代表对阵。
-  const pairings = group?.roundsLocked
+  const pairings = isSingle && group?.roundsLocked
     ? pairPlayersFromBracket(bracket, group.players)
       ?? Array.from(
         { length: Math.ceil(group.players.length / 2) },
@@ -80,16 +92,19 @@ export function EliminationBracketConfirmModal({
         ] as const
       )
     : null;
-  const bracketError = bracket && group ? validateEliminationBracket(bracket, group.players) : null;
-  const canConfirm = rosterValidation.valid && !bracketError && !!bracket;
+  const bracketError = isSingle && bracket && group
+    ? validateEliminationBracket(bracket, group.players)
+    : isDouble && group?.graph
+      ? validateGraph(group.graph).join('; ') || validateGraphBracketSlots(group)
+      : null;
+  const slotCount = isDouble ? group?.graph?.size ?? 0 : bracket?.size ?? 0;
+  const canConfirm = rosterValidation.valid && !bracketError && slotCount > 0;
 
   if (!isOpen || !group) return null;
 
   const handleSelectSlot = (slotIndex: number) => {
     setError(null);
     if (editMode === 'swap') {
-      // 注意：这里必须在 updater 之外调用 store。StrictMode 会双调用 updater，
-      // 之前放在 setSelectedSlots 内部会把同一对签位交换两次，看起来像“改签无效”。
       if (selectedSlots.includes(slotIndex)) {
         setSelectedSlots(current => current.filter(index => index !== slotIndex));
         return;
@@ -98,44 +113,51 @@ export function EliminationBracketConfirmModal({
         setSelectedSlots([slotIndex]);
         return;
       }
-      swapEliminationBracketSlots(selectedSlots[0], slotIndex, activeGroupIndex);
+      swapStartBracketSlots(selectedSlots[0], slotIndex, activeGroupIndex);
       setSelectedSlots([]);
       return;
     }
-
     if (assignPlayerId) {
-      assignEliminationBracketSlot(slotIndex, assignPlayerId, activeGroupIndex);
+      assignStartBracketSlot(slotIndex, assignPlayerId, activeGroupIndex);
       setAssignPlayerId('');
       return;
     }
-    if (slotIndex >= 0) {
-      assignEliminationBracketSlot(slotIndex, null, activeGroupIndex);
-    }
+    if (slotIndex >= 0) assignStartBracketSlot(slotIndex, null, activeGroupIndex);
   };
 
   const handleConfirm = () => {
     if (!canConfirm) return;
-    if (group.eliminationBracket?.lockedAt) {
-      // 签表已锁定（例如晋级引擎写入的固定签位）时，确认即开赛，不再只关闭弹窗。
-      onConfirm();
-      return;
-    }
-    if (groupIndices.length > 1) {
-      const invalidIndex = groupIndices.find(index => {
-        const candidate = competition.groups[index];
-        if (!candidate?.eliminationBracket) return true;
-        return !!validateEliminationBracket(candidate.eliminationBracket, candidate.players);
-      });
-      if (invalidIndex !== undefined) {
-        setActiveGroupIndex(invalidIndex);
-        setError(isEnglish
-          ? 'Please finish this bracket before starting all groups.'
-          : '请先完成该小组的签表，再开始全部小组。');
-        return;
+    const invalidIndex = groupIndices.find(index => {
+      const candidate = competition.groups[index];
+      if (!isBracketGroup(candidate)) return true;
+      if (candidate.pairingType === 'single_elimination') {
+        return !candidate.eliminationBracket
+          || !!validateEliminationBracket(candidate.eliminationBracket, candidate.players);
       }
+      return !candidate.graph
+        || validateGraph(candidate.graph).length > 0
+        || !!validateGraphBracketSlots(candidate);
+    });
+    if (invalidIndex !== undefined) {
+      setActiveGroupIndex(invalidIndex);
+      setError(isEnglish
+        ? 'Please finish every elimination bracket before starting.'
+        : '请先完成所有淘汰签表，再开始比赛。');
+      return;
     }
     onConfirm();
   };
+
+  const heading = title ?? (isDouble
+    ? (isEnglish ? 'Set double-elimination bracket' : '设置双败淘汰签表')
+    : (isEnglish ? 'Set elimination bracket' : '设置淘汰赛签表'));
+  const description = isDouble
+    ? (isEnglish
+      ? 'Roster order is the default. Redraw, swap slots, or assign a player/bye; routes stay fixed, and slots lock when play starts.'
+      : '默认按名单顺序排列，可随机重抽、交换签位或指定选手/轮空；胜负路线保持固定，确认开赛后签位锁定。')
+    : (isEnglish
+      ? 'Seeds follow the current roster order by default. The bracket locks on confirmation and later rounds only receive winners.'
+      : '默认按当前选手名单顺序排阵。确认后签表锁定，后续轮次只填入胜者。');
 
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-3 sm:p-5">
@@ -144,13 +166,9 @@ export function EliminationBracketConfirmModal({
           <div>
             <h3 className="flex items-center gap-2 text-base font-semibold text-white">
               <Trophy className="h-4 w-4 text-gold-400" />
-              {title ?? (isEnglish ? 'Confirm elimination bracket' : '确认单败淘汰签表')}
+              {heading}
             </h3>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {isEnglish
-                ? 'Seeds follow the current roster order by default. The bracket locks on confirmation and later rounds only receive winners.'
-                : '默认按当前选手名单顺序排阵。确认后签表锁定，后续轮次只填入胜者。'}
-            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500">{description}</p>
           </div>
           <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
             <X className="h-4 w-4" />
@@ -181,19 +199,19 @@ export function EliminationBracketConfirmModal({
           )}
           <span className="mr-auto text-xs text-slate-400">
             {isEnglish
-              ? `${group.players.length} players · ${group.eliminationBracket?.size ?? 0} slots`
-              : `${group.players.length} 名选手 · ${group.eliminationBracket?.size ?? 0} 个签位`}
+              ? `${group.players.length} players · ${slotCount} slots`
+              : `${group.players.length} 名选手 · ${slotCount} 个签位`}
           </span>
           <div className="flex items-center gap-1.5">
             <button
-              onClick={() => resetEliminationBracketOrder(activeGroupIndex)}
+              onClick={() => resetStartBracketOrder(activeGroupIndex)}
               className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/60 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-700"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               {isEnglish ? 'Roster order' : '名单顺序'}
             </button>
             <button
-              onClick={() => randomizeEliminationBracket(activeGroupIndex)}
+              onClick={() => randomizeStartBracket(activeGroupIndex)}
               className="flex items-center gap-1 rounded-md border border-violet-500/25 bg-violet-500/10 px-2.5 py-1.5 text-[11px] text-violet-300 hover:bg-violet-500/20"
             >
               <Dices className="h-3.5 w-3.5" />
@@ -229,7 +247,6 @@ export function EliminationBracketConfirmModal({
               {isEnglish ? 'Assign player/bye' : '指定选手/轮空'}
             </button>
           </div>
-
           {editMode === 'assign' && (
             <select
               value={assignPlayerId}
@@ -247,43 +264,41 @@ export function EliminationBracketConfirmModal({
               ? (isEnglish ? 'Click two slots to swap them.' : '依次点击两个签位即可互换。')
               : assignPlayerId
                 ? (isEnglish
-                    ? 'Click a target slot to place the selected player. An already-seeded player will swap.'
-                    : '点击目标签位放置所选选手；已入选的选手会自动换位。')
+                  ? 'Click a target slot to place the selected player. An already-seeded player will swap.'
+                  : '点击目标签位放置所选选手；已入选的选手会自动换位。')
                 : (isEnglish
-                    ? 'Choose a player, then click a slot; clicking without a player clears it as a bye.'
-                    : '选择选手后点击签位；直接点击签位会清为轮空。')}
+                  ? 'Choose a player, then click a slot; clicking without a player clears it as a bye.'
+                  : '选择选手后点击签位；直接点击签位会清为轮空。')}
           </span>
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto bg-slate-950/45 p-4">
-          {!bracket ? (
+          {!slotCount ? (
             <div className="py-20 text-center text-sm text-slate-500">
               {isEnglish ? 'Preparing bracket...' : '正在准备签表...'}
             </div>
-          ) : group.roundsLocked ? (
-            // 只打一轮的赛段（突围赛）不是逐轮签表，直接列出对阵。
+          ) : isSingle && group.roundsLocked ? (
             <ul className="mx-auto max-w-2xl space-y-2">
               {(pairings ?? []).map(([first, second], index) => (
-                <li
-                  key={`${first?.id ?? index}-pair`}
-                  className="flex items-center gap-3 rounded-lg bg-slate-800/60 px-3 py-2 text-sm text-slate-200"
-                >
+                <li key={`${first?.id ?? index}-pair`} className="flex items-center gap-3 rounded-lg bg-slate-800/60 px-3 py-2 text-sm text-slate-200">
                   <span className="min-w-0 flex-1 truncate">
                     {first ? `${first.participantCode ?? ''} ${first.name}`.trim() : (isEnglish ? 'Bye' : '轮空')}
-                    {first?.profile?.origin && (
-                      <span className="ml-1.5 text-[11px] text-slate-500">{first.profile.origin}</span>
-                    )}
                   </span>
                   <span className="shrink-0 text-xs text-slate-500">vs</span>
                   <span className="min-w-0 flex-1 truncate text-right">
                     {second ? `${second.participantCode ?? ''} ${second.name}`.trim() : (isEnglish ? 'Bye' : '轮空')}
-                    {second?.profile?.origin && (
-                      <span className="ml-1.5 text-[11px] text-slate-500">{second.profile.origin}</span>
-                    )}
                   </span>
                 </li>
               ))}
             </ul>
+          ) : isDouble ? (
+            <GraphBracketTree
+              group={group}
+              isEnglish={isEnglish}
+              editable
+              selectedSlotIndex={selectedSlots[0] ?? null}
+              onSelectSlot={handleSelectSlot}
+            />
           ) : (
             <EliminationBracketTree
               group={{ ...group, eliminationBracket: bracket }}
@@ -308,9 +323,13 @@ export function EliminationBracketConfirmModal({
           )}
           <div className="flex items-center justify-between gap-3">
             <span className="text-[10px] text-slate-500">
-              {isEnglish
-                ? '8-player default: 1 vs 2, 3 vs 4, 5 vs 6, 7 vs 8; adjacent winners advance.'
-                : '8 人默认示例：1 vs 2、3 vs 4、5 vs 6、7 vs 8，胜者按相邻节点晋级。'}
+              {isDouble
+                ? (isEnglish
+                  ? 'Entry slots can be arranged here; upper/lower routes and grand-final rules follow the format settings.'
+                  : '这里只设置首轮入口签位；胜败组路线和总决赛规则由赛制设置决定。')
+                : (isEnglish
+                  ? '8-player default: 1 vs 2, 3 vs 4, 5 vs 6, 7 vs 8; adjacent winners advance.'
+                  : '8 人默认示例：1 vs 2、3 vs 4、5 vs 6、7 vs 8，胜者按相邻节点晋级。')}
             </span>
             <div className="flex gap-2">
               <button onClick={onClose} className="rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-slate-800">

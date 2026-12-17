@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { generateDouble, validateGraph, resolveGraph } from './matchGraph';
+import {
+  createStandardDoubleGraph,
+  generateDouble,
+  getGraphRoundGameTypes,
+  resolveGraph,
+  validateGraph,
+} from './matchGraph';
 import type { Player, TournamentGroup } from '../types';
 const player=(id:string):Player=>({id,name:id,points:0,wins:0,losses:0,totalGames:0,wonGames:0,winRate:0,opponentWinRate:0,opponentOpponentWinRate:0,gameWinRate:0,opponentGameWinRate:0,playedAgainst:[]});
 describe('matchGraph', () => {
@@ -77,5 +83,18 @@ describe('matchGraph', () => {
 
   it('rejects malformed unknown data', () => {
     expect(validateGraph({ size: 4, nodes: [null] } as unknown as ReturnType<typeof generateDouble>).length).toBeGreaterThan(0);
+  });
+
+  it('rebuilds a standard double-elimination graph while keeping final rules and round lengths', () => {
+    const previous = createStandardDoubleGraph(4, 'bo3', undefined, ['bo1', 'bo3', 'bo5', 'bo7']);
+    previous.finalMode = 'advantage';
+    previous.advantage = 1;
+    const rebuilt = createStandardDoubleGraph(9, 'bo3', previous);
+
+    expect(rebuilt.size).toBe(16);
+    expect(rebuilt.finalMode).toBe('advantage');
+    expect(rebuilt.advantage).toBe(1);
+    expect(getGraphRoundGameTypes(rebuilt).slice(0, 4)).toEqual(['bo1', 'bo3', 'bo5', 'bo7']);
+    expect(validateGraph(rebuilt)).toEqual([]);
   });
 });

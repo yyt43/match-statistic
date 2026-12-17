@@ -184,6 +184,7 @@ export interface EliminationBracketViewNode {
 export interface TournamentGroup {
   graph?: MatchGraph;
   graphSlots?: (string | null)[];
+  graphSlotsLockedAt?: string;
   graphHistory?: { at: string; node: string; before: string; after: string; cleared: string[] }[];
   id: string;
   name: string;

@@ -54,7 +54,13 @@ import { StorageBanner } from '../components/common/StorageBanner';
 import { WriterLockBanner } from '../components/common/WriterLockBanner';
 import { EventFlowDiagram } from '../components/competition/EventFlowDiagram';
 import { GraphEditor, OutcomeSelect } from '../components/competition/GraphEditor';
-import { generateDouble } from '../utils/matchGraph';
+import {
+  applyGraphRoundGameTypes,
+  createStandardDoubleGraph,
+  getGraphRoundCount,
+  getGraphRoundGameTypes,
+  graphSizeForPlayers,
+} from '../utils/matchGraph';
 
 type DraftSeed = { sourceGroupName: string; rank: number; targetSlot: number; sourceStageId?: string; outcome?: GraphOutcome };
 
@@ -340,24 +346,57 @@ export default function MultiStageSetup() {
     setStages(current => current.map(stage => {
       if (stage.id !== stageId) return stage;
       const next = { ...stage, ...patch };
-      if (next.kind === 'double_elimination' || next.kind === 'custom') {
+      if (next.kind === 'double_elimination') {
+        const size = graphSizeForPlayers(next.playerCountPerGroup);
+        const previousGraph = stage.graph;
+        if (!next.graph || stage.kind !== 'double_elimination' || next.graph.size !== size) {
+          const previousTypes = previousGraph
+            ? getGraphRoundGameTypes(previousGraph, next.gameType)
+            : next.roundGameTypes;
+          next.graph = createStandardDoubleGraph(
+            next.playerCountPerGroup,
+            next.gameType,
+            previousGraph,
+            previousTypes,
+          );
+        }
+        if (patch.roundGameTypes && next.graph) {
+          next.graph = applyGraphRoundGameTypes(next.graph, patch.roundGameTypes, next.gameType);
+        } else if (patch.gameType && next.graph) {
+          next.graph = applyGraphRoundGameTypes(
+            next.graph,
+            new Array(getGraphRoundCount(next.graph)).fill(patch.gameType),
+            patch.gameType,
+          );
+        }
+        const rounds = getGraphRoundCount(next.graph);
+        return {
+          ...next,
+          rounds,
+          fixedRounds: undefined,
+          roundGameTypes: getGraphRoundGameTypes(next.graph, next.gameType),
+        };
+      }
+      if (next.kind === 'custom') {
         const size = next.playerCountPerGroup;
-        if (next.kind === 'double_elimination' && (!next.graph || stage.kind !== next.kind)) {
-          next.graph = generateDouble(size);
-        } else if (next.kind === 'custom' && !next.graph) {
+        if (!next.graph || stage.kind !== 'custom') {
           next.graph = { size, nodes: [], finalMode: 'single' };
-        } else if (next.graph && size !== next.graph.size) {
+        } else if (size !== next.graph.size) {
           next.graph = { ...next.graph, size };
         }
         const rounds = effectiveRounds(next);
-        return { ...next, rounds, fixedRounds: undefined,
-          roundGameTypes: Array.from({ length: rounds }, (_, i) => next.graph?.nodes.find(n => n.round === i + 1)?.gameType ?? next.gameType),
+        return {
+          ...next,
+          rounds,
+          fixedRounds: undefined,
+          roundGameTypes: fitRoundGameTypes(next.roundGameTypes, rounds, next.gameType),
         };
       }
       next.graph = undefined;
       const length = effectiveRounds(next);
       return {
         ...next,
+        graph: undefined,
         roundGameTypes: fitRoundGameTypes(next.roundGameTypes, length, next.gameType),
       };
     }));
@@ -1213,7 +1252,7 @@ export default function MultiStageSetup() {
 
                   <label className="flex flex-col gap-1">
                     <span className="text-xs text-slate-400">{isEnglish ? 'Players / group' : '每组人数'}</span>
-                    {stage.sourceStageIds?.length && !stage.graph ? (
+                    {stage.sourceStageIds?.length && stage.kind !== 'custom' ? (
                       <span
                         className="flex min-h-10 items-center text-sm text-slate-400"
                         title={(() => {
@@ -1240,7 +1279,7 @@ export default function MultiStageSetup() {
                     )}
                   </label>
 
-                  {!stage.graph && <>
+                  {stage.kind !== 'custom' && <>
                   <label className="flex flex-col gap-1">
                     <span
                       className="text-xs text-slate-400"
@@ -1254,24 +1293,32 @@ export default function MultiStageSetup() {
                     >
                       {isEnglish ? 'Rounds' : '轮数'}
                     </span>
-                    <NumberField
-                      value={stage.kind === 'single_elimination'
-                        ? stage.fixedRounds ?? effectiveRounds(stage)
-                        : stage.rounds}
-                      allowEmpty
-                      min={1}
-                      max={stage.kind === 'single_elimination'
-                        ? Math.max(1, autoRounds(stage, stages))
-                        : Math.max(1, Math.min(20, Math.max(2, stage.playerCountPerGroup) - 1))}
-                      onCommit={next => updateStage(stage.id, stage.kind === 'single_elimination'
-                        ? { fixedRounds: next }
-                        : next === undefined
-                          ? { roundsManual: false }
-                          : { rounds: next, roundsManual: true })}
-                      ariaLabel={isEnglish ? 'Rounds for this stage' : '赛段轮数'}
-                      placeholder={isEnglish ? 'Auto' : '自动'}
-                      className={fieldClass + ' w-full text-center tabular-nums'}
-                    />
+                    {stage.kind === 'double_elimination' ? (
+                      <span className="flex min-h-10 items-center text-sm text-slate-400">
+                        {isEnglish
+                          ? `${effectiveRounds(stage)} rounds (from bracket)`
+                          : `${effectiveRounds(stage)} 轮（根据签表计算）`}
+                      </span>
+                    ) : (
+                      <NumberField
+                        value={stage.kind === 'single_elimination'
+                          ? stage.fixedRounds ?? effectiveRounds(stage)
+                          : stage.rounds}
+                        allowEmpty
+                        min={1}
+                        max={stage.kind === 'single_elimination'
+                          ? Math.max(1, autoRounds(stage, stages))
+                          : Math.max(1, Math.min(20, Math.max(2, stage.playerCountPerGroup) - 1))}
+                        onCommit={next => updateStage(stage.id, stage.kind === 'single_elimination'
+                          ? { fixedRounds: next }
+                          : next === undefined
+                            ? { roundsManual: false }
+                            : { rounds: next, roundsManual: true })}
+                        ariaLabel={isEnglish ? 'Rounds for this stage' : '赛段轮数'}
+                        placeholder={isEnglish ? 'Auto' : '自动'}
+                        className={fieldClass + ' w-full text-center tabular-nums'}
+                      />
+                    )}
                   </label>
 
                   <label className="flex flex-col gap-1">
@@ -1318,7 +1365,24 @@ export default function MultiStageSetup() {
                 <span className="text-sm font-semibold text-slate-100">
                   {isEnglish ? 'Stage relationships' : '赛段关系'}
                 </span>
-                {(stage.kind === 'double_elimination' || stage.kind === 'custom') && stage.graph && <GraphEditor graph={stage.graph} gameType={stage.gameType} en={isEnglish} mode={stage.kind === 'double_elimination' ? 'double' : 'custom'} onChange={graph => updateStage(stage.id, { graph })} />}
+                {stage.kind === 'double_elimination' && stage.graph && (
+                  <GraphEditor
+                    graph={stage.graph}
+                    gameType={stage.gameType}
+                    en={isEnglish}
+                    mode="double"
+                    onChange={graph => updateStage(stage.id, { graph })}
+                  />
+                )}
+                {stage.kind === 'custom' && stage.graph && (
+                  <GraphEditor
+                    graph={stage.graph}
+                    gameType={stage.gameType}
+                    en={isEnglish}
+                    mode="custom"
+                    onChange={graph => updateStage(stage.id, { graph })}
+                  />
+                )}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <span className="text-xs text-slate-400">
@@ -1388,7 +1452,7 @@ export default function MultiStageSetup() {
               )}
 
               {/* 赛段内规则：轮次局制、跨组配对与签表对位 */}
-              {!stage.graph && (
+              {stage.kind !== 'custom' && (
               <div className="space-y-3 border-t border-slate-700/50 pt-4">
                 <span className="text-sm font-semibold text-slate-100">
                   {isEnglish ? 'In-stage rules' : '赛段内规则'}

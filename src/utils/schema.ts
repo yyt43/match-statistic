@@ -224,6 +224,7 @@ function validateGraphGroup(
   const graph = checkedGraph(group.graph, `${path}.graph`, errors);
   if (!graph) return;
   if (group.eliminationBracket !== undefined) errors.push(`${path}: conflicting brackets`);
+  optionalString(group, 'graphSlotsLockedAt', `${path}.graphSlotsLockedAt`, errors);
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   const slots = group.graphSlots;
   if (slots !== undefined || group.status !== 'setup') {
@@ -320,7 +321,7 @@ function validateGroup(value: unknown, path: string, errors: string[]): void {
   const playerRecords = asObjectArray(group.players);
   const playerIds = validateUniqueIds(playerRecords, `${path}.players`, errors);
   if (graphType) validateGraphGroup(group, path, playerIds, errors);
-  else if (group.graph !== undefined || group.graphSlots !== undefined) {
+  else if (group.graph !== undefined || group.graphSlots !== undefined || group.graphSlotsLockedAt !== undefined) {
     errors.push(`${path}.graph: invalid pairing type`);
   }
   const matchRecords = asObjectArray(group.matches);

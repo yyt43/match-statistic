@@ -21,8 +21,8 @@ describe('single elimination self play guard', () => {
         },
       });
 
-      useTournamentStore.getState().prepareEliminationBracket(0);
-      useTournamentStore.getState().confirmEliminationBracket(0);
+      useTournamentStore.getState().prepareStartBracket(0);
+      useTournamentStore.getState().confirmStartBracket(0);
 
       for (let round = 1; round <= 6; round += 1) {
         const current = useTournamentStore.getState().competition.groups[0];

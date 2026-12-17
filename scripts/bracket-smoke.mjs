@@ -44,12 +44,19 @@ try {
       await click('展开第2赛段');
       await click('展开第3赛段');
       await page.getByText(/22 场标准双败对阵/).waitFor();
-      assert.equal(await stageCards.nth(2).locator('details').count(), 0, 'S4 standard double-elimination routes should be read-only');
+      assert.equal(
+        await stageCards.nth(2).getByRole('button', { name: /添加场次/ }).count(),
+        0,
+        'S4 standard double-elimination routes should stay read-only'
+      );
+      assert.ok(await stageCards.nth(2).getByText('逐轮局数', { exact: true }).count() > 0);
       assert.equal(await page.getByLabel('固定签位第2位的场次来源').inputValue(), 'winner:M12');
       assert.ok(await page.getByLabel('同战绩跨线需加赛').first().isChecked());
     } else {
       await click('双败淘汰');
       await page.getByText(/场标准双败对阵/).waitFor();
+      await page.getByText('根据签表计算', { exact: false }).waitFor();
+      assert.ok(await page.getByText('逐轮局数', { exact: true }).count() > 0);
       const mode = page.getByLabel('总决赛', {exact:false}).first();
       await mode.selectOption('reset');
       await mode.selectOption('advantage');
@@ -64,6 +71,9 @@ try {
     if (!preset) {
       await click('全部小组同时开赛');
       await click('确认并开始比赛');
+      const bracketDialog = page.getByRole('dialog').filter({ hasText: '设置双败淘汰签表' });
+      await bracketDialog.waitFor();
+      await bracketDialog.getByRole('button', { name: '确认并开始', exact: true }).click();
       await page.locator('[data-node=G1]').waitFor();
       await page.locator('[data-node=G1] [role="button"]').click();
       await click('左侧 2-0');

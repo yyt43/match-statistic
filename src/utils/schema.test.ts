@@ -29,6 +29,18 @@ describe('competition schema', () => {
     if (!result.success) expect(result.message).toContain('graphSlots');
   });
 
+  it('accepts the optional double-elimination slot lock timestamp', () => {
+    const competition = validCompetition();
+    const group = competition.groups[0];
+    group.pairingType = 'double_elimination';
+    group.graph = generateDouble(4);
+    group.graphSlots = group.players.map(player => player.id);
+    group.graphSlotsLockedAt = '2026-12-17T00:00:00.000Z';
+    expect(validateCompetitionData(competition).success).toBe(true);
+    (group as unknown as { graphSlotsLockedAt: number }).graphSlotsLockedAt = 1;
+    expect(validateCompetitionData(competition).success).toBe(false);
+  });
+
   it('rejects stage graph metadata inconsistent with its kind or group size', () => {
     const competition = createNewCompetition('Graph stage', 1, 2, 1);
     const group = competition.groups[0];

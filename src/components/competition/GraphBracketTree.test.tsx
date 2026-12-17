@@ -20,4 +20,18 @@ describe('GraphBracketTree', () => {
     expect(markup).toContain('A01 · UID 810000001');
     expect(markup).not.toContain('<table');
   });
+
+  it('exposes entry slots when used by the pre-start bracket editor', () => {
+    const group = createNewGroup('Double editor', 4, 3, 'bo3', 'double_elimination');
+    const markup = renderToStaticMarkup(createElement(GraphBracketTree, {
+      group: { ...group, graph: generateDouble(4) },
+      isEnglish: false,
+      editable: true,
+      selectedSlotIndex: 0,
+      onSelectSlot: () => {},
+    }));
+
+    expect(markup).toContain('data-graph-slot="0"');
+    expect(markup).toContain('bg-gold-500/15');
+  });
 });

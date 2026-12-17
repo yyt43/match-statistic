@@ -36,7 +36,8 @@ export function startAllGroupsInCompetition(
     return competition;
   }
   if (groupsToStart.some(group =>
-    group.pairingType === 'single_elimination' && !group.eliminationBracket?.lockedAt
+    (group.pairingType === 'single_elimination' && !group.eliminationBracket?.lockedAt)
+    || (group.pairingType === 'double_elimination' && !group.graphSlotsLockedAt)
   )) {
     return competition;
   }

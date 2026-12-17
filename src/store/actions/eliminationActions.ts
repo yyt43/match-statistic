@@ -9,6 +9,14 @@ import {
   swapEliminationBracketSlots as swapBracketSlots,
   validateEliminationBracket,
 } from '../../utils/elimination';
+import {
+  assignGraphBracketSlot,
+  createOrderedGraphSlots,
+  createRandomGraphSlots,
+  swapGraphBracketSlots,
+  validateGraphBracketSlots,
+} from '../../utils/graphBracketSetup';
+import { validateGraph } from '../../utils/matchGraph';
 import { updateGroupAtIndex } from '../competitionState';
 import { validateRoster, type RosterValidationSummary } from '../../utils/playerProfiles';
 import { generateNextRoundForCompetition, startAllGroupsInCompetition, startTournamentForGroup } from '../roundActions';
@@ -26,103 +34,180 @@ function getRosterErrorMessage(summary: RosterValidationSummary): StageLockMessa
 
 function getBracketErrorMessage(message: string): StageLockMessage {
   return {
-    zh: `单败签表校验失败：${message}`,
+    zh: `淘汰签表校验失败：${message}`,
     en: `Elimination bracket is invalid: ${message}`,
   };
 }
 
-type EliminationActionKey =
-  | 'prepareEliminationBracket'
-  | 'resetEliminationBracketOrder'
-  | 'randomizeEliminationBracket'
-  | 'swapEliminationBracketSlots'
-  | 'assignEliminationBracketSlot'
-  | 'confirmEliminationBracket'
-  | 'confirmEliminationBracketsAndStartAll'
+function isBracketGroup(group: TournamentGroup | undefined): group is TournamentGroup {
+  return !!group
+    && group.status === 'setup'
+    && (group.pairingType === 'single_elimination' || group.pairingType === 'double_elimination');
+}
+
+function createPreparedBracketGroup(group: TournamentGroup): TournamentGroup | null {
+  if (!isBracketGroup(group)) return null;
+  if (group.pairingType === 'single_elimination') {
+    const existing = group.eliminationBracket;
+    const bracket = existing && !validateEliminationBracket(existing, group.players)
+      ? existing
+      : createOrderedEliminationBracket(group.players);
+    return { ...group, eliminationBracket: bracket };
+  }
+  if (!group.graph || validateGraph(group.graph).length > 0) return null;
+  const existingSlots = group.graphSlots && !validateGraphBracketSlots(group, group.graphSlots)
+    ? [...group.graphSlots]
+    : null;
+  return {
+    ...group,
+    graphSlots: existingSlots ?? createOrderedGraphSlots(group),
+    graphSlotsLockedAt: undefined,
+  };
+}
+
+function validatePreparedGroup(group: TournamentGroup): string | null {
+  if (group.pairingType === 'single_elimination') {
+    if (!group.eliminationBracket) return 'Preparation failed.';
+    return validateEliminationBracket(group.eliminationBracket, group.players);
+  }
+  if (group.pairingType === 'double_elimination') {
+    if (!group.graph) return 'Double-elimination graph is missing.';
+    const graphError = validateGraph(group.graph).join('; ');
+    return graphError || validateGraphBracketSlots(group);
+  }
+  return null;
+}
+
+function lockPreparedGroup(group: TournamentGroup, lockedAt: string): TournamentGroup {
+  if (group.pairingType === 'single_elimination') {
+    return {
+      ...group,
+      eliminationBracket: group.eliminationBracket
+        ? { ...group.eliminationBracket, lockedAt }
+        : group.eliminationBracket,
+    };
+  }
+  return { ...group, graphSlotsLockedAt: lockedAt };
+}
+
+type BracketActionKey =
+  | 'prepareStartBracket'
+  | 'resetStartBracketOrder'
+  | 'randomizeStartBracket'
+  | 'swapStartBracketSlots'
+  | 'assignStartBracketSlot'
+  | 'confirmStartBracket'
+  | 'confirmStartBracketsAndStartAll'
   | 'getEliminationBracketView'
   | 'canChangeEliminationBracketResult';
 
 export function createEliminationActions(
   set: StoreSet,
   get: StoreGet
-): Pick<CompetitionState, EliminationActionKey> {
+): Pick<CompetitionState, BracketActionKey> {
   return {
-  prepareEliminationBracket: (groupIdx) => {
+  prepareStartBracket: (groupIdx) => {
     const { competition } = get();
     const idx = groupIdx ?? competition.currentGroupIndex;
     const group = competition.groups[idx];
-    if (!group || group.pairingType !== 'single_elimination' || group.status !== 'setup') return;
-    if (group.players.length < 2) return;
-
-    const bracket = group.eliminationBracket?.lockedAt
-      ? group.eliminationBracket
-      : createOrderedEliminationBracket(group.players);
-    const bracketError = validateEliminationBracket(bracket, group.players);
-    if (bracketError) {
-      set({ actionError: getBracketErrorMessage(bracketError) });
+    if (!isBracketGroup(group)) return;
+    const prepared = createPreparedBracketGroup(group);
+    if (!prepared) {
+      set({ actionError: getBracketErrorMessage('Unable to prepare the bracket.') });
       return;
     }
-
-    const updated = updateGroupAtIndex(competition, idx, current => ({
-      ...current,
-      eliminationBracket: bracket,
-    }));
-    set({ competition: updated }, { label: '准备单败签表' });
+    const error = validatePreparedGroup(prepared);
+    if (error) {
+      set({ actionError: getBracketErrorMessage(error) });
+      return;
+    }
+    const updated = updateGroupAtIndex(competition, idx, () => prepared);
+    set({ competition: updated }, { label: '准备淘汰签表' });
   },
 
-  resetEliminationBracketOrder: (groupIdx) => {
+  resetStartBracketOrder: (groupIdx) => {
     const { competition } = get();
     const idx = groupIdx ?? competition.currentGroupIndex;
     const group = competition.groups[idx];
-    if (!group || group.pairingType !== 'single_elimination' || group.eliminationBracket?.lockedAt) return;
-
-    const updated = updateGroupAtIndex(competition, idx, current => ({
-      ...current,
-      eliminationBracket: createOrderedEliminationBracket(current.players),
-    }));
-    set({ competition: updated }, { label: '恢复名单顺序组织' });
+    if (!isBracketGroup(group)) return;
+    if (group.pairingType === 'single_elimination' && group.eliminationBracket?.lockedAt) return;
+    if (group.pairingType === 'double_elimination' && group.graphSlotsLockedAt) return;
+    const updated = updateGroupAtIndex(competition, idx, current => (
+      current.pairingType === 'single_elimination'
+        ? { ...current, eliminationBracket: createOrderedEliminationBracket(current.players) }
+        : { ...current, graphSlots: createOrderedGraphSlots(current), graphSlotsLockedAt: undefined }
+    ));
+    set({ competition: updated }, { label: '恢复名单顺序签位' });
   },
 
-  randomizeEliminationBracket: (groupIdx) => {
+  randomizeStartBracket: (groupIdx) => {
     const { competition } = get();
     const idx = groupIdx ?? competition.currentGroupIndex;
     const group = competition.groups[idx];
-    if (!group || group.pairingType !== 'single_elimination' || group.eliminationBracket?.lockedAt) return;
-
-    const updated = updateGroupAtIndex(competition, idx, current => ({
-      ...current,
-      eliminationBracket: createRandomEliminationBracket(current.players),
-    }));
-    set({ competition: updated }, { label: '随机重抽单败签表' });
+    if (!isBracketGroup(group)) return;
+    if (group.pairingType === 'single_elimination' && group.eliminationBracket?.lockedAt) return;
+    if (group.pairingType === 'double_elimination' && group.graphSlotsLockedAt) return;
+    const updated = updateGroupAtIndex(competition, idx, current => (
+      current.pairingType === 'single_elimination'
+        ? { ...current, eliminationBracket: createRandomEliminationBracket(current.players) }
+        : { ...current, graphSlots: createRandomGraphSlots(current), graphSlotsLockedAt: undefined }
+    ));
+    set({ competition: updated }, { label: '随机重抽淘汰签表' });
   },
 
-  swapEliminationBracketSlots: (firstIndex, secondIndex, groupIdx) => {
+  swapStartBracketSlots: (firstIndex, secondIndex, groupIdx) => {
     const { competition } = get();
     const idx = groupIdx ?? competition.currentGroupIndex;
     const group = competition.groups[idx];
-    if (!group?.eliminationBracket || group.eliminationBracket.lockedAt) return;
-
+    if (!isBracketGroup(group)) return;
+    if (group.pairingType === 'single_elimination') {
+      if (!group.eliminationBracket || group.eliminationBracket.lockedAt) return;
+      const updated = updateGroupAtIndex(competition, idx, current => ({
+        ...current,
+        eliminationBracket: current.eliminationBracket
+          ? swapBracketSlots(current.eliminationBracket, firstIndex, secondIndex)
+          : current.eliminationBracket,
+      }));
+      set({ competition: updated }, { label: '交换单败签位' });
+      return;
+    }
+    if (group.graphSlotsLockedAt) return;
+    const slots = group.graphSlots ?? createOrderedGraphSlots(group);
     const updated = updateGroupAtIndex(competition, idx, current => ({
       ...current,
-      eliminationBracket: swapBracketSlots(current.eliminationBracket!, firstIndex, secondIndex),
+      graphSlots: swapGraphBracketSlots(slots, firstIndex, secondIndex),
+      graphSlotsLockedAt: undefined,
     }));
-    set({ competition: updated }, { label: '交换单败签位' });
+    set({ competition: updated }, { label: '交换双败签位' });
   },
 
-  assignEliminationBracketSlot: (slotIndex, playerId, groupIdx) => {
+  assignStartBracketSlot: (slotIndex, playerId, groupIdx) => {
     const { competition } = get();
     const idx = groupIdx ?? competition.currentGroupIndex;
     const group = competition.groups[idx];
-    if (!group?.eliminationBracket || group.eliminationBracket.lockedAt) return;
-
+    if (!isBracketGroup(group)) return;
+    if (group.pairingType === 'single_elimination') {
+      if (!group.eliminationBracket || group.eliminationBracket.lockedAt) return;
+      const updated = updateGroupAtIndex(competition, idx, current => ({
+        ...current,
+        eliminationBracket: current.eliminationBracket
+          ? assignBracketSlot(current.eliminationBracket, slotIndex, playerId)
+          : current.eliminationBracket,
+      }));
+      set({ competition: updated }, { label: '指定单败签位' });
+      return;
+    }
+    if (group.graphSlotsLockedAt) return;
+    const slots = group.graphSlots ?? createOrderedGraphSlots(group);
     const updated = updateGroupAtIndex(competition, idx, current => ({
       ...current,
-      eliminationBracket: assignBracketSlot(current.eliminationBracket!, slotIndex, playerId),
+      graphSlots: assignGraphBracketSlot(slots, slotIndex, playerId),
+      graphSlotsLockedAt: undefined,
     }));
-    set({ competition: updated }, { label: '指定单败签位' });
+    set({ competition: updated }, { label: '指定双败签位' });
   },
 
-  confirmEliminationBracket: (groupIdx) => {
+  confirmStartBracket: (groupIdx) => {
     const { competition } = get();
     const rosterValidation = validateRoster(competition);
     if (!rosterValidation.valid) {
@@ -131,94 +216,93 @@ export function createEliminationActions(
     }
     const idx = groupIdx ?? competition.currentGroupIndex;
     const group = competition.groups[idx];
-    if (!group || group.pairingType !== 'single_elimination') return;
-    if (group.status !== 'setup' || group.eliminationBracket?.lockedAt) return;
-
-    const bracket = group.eliminationBracket ?? createOrderedEliminationBracket(group.players);
-    const bracketError = validateEliminationBracket(bracket, group.players);
-    if (bracketError) {
-      set({ actionError: getBracketErrorMessage(bracketError) });
-      return;
+    if (!isBracketGroup(group)) return;
+    const prepared = createPreparedBracketGroup(group);
+    if (!prepared) return;
+    if (prepared.pairingType === 'double_elimination' && prepared.graphSlotsLockedAt) return;
+    if (prepared.pairingType === 'double_elimination') {
+      const error = validatePreparedGroup(prepared);
+      if (error) {
+        set({ actionError: getBracketErrorMessage(error) });
+        return;
+      }
+    } else {
+      const error = validatePreparedGroup(prepared);
+      if (error) {
+        set({ actionError: getBracketErrorMessage(error) });
+        return;
+      }
     }
 
-    let updated = updateGroupAtIndex(competition, idx, current => ({
-      ...current,
-      eliminationBracket: {
-        ...bracket,
-        lockedAt: bracket.lockedAt ?? new Date().toISOString(),
-      },
-    }));
-    updated = {
-      ...updated,
-      rosterLockedAt: updated.rosterLockedAt ?? new Date().toISOString(),
-    };
+    const lockedAt = new Date().toISOString();
+    let updated = updateGroupAtIndex(competition, idx, () => lockPreparedGroup(prepared, lockedAt));
+    if (!getCurrentStageGroupIndices(updated)) {
+      updated = { ...updated, rosterLockedAt: updated.rosterLockedAt ?? lockedAt };
+    }
     updated = startTournamentForGroup(updated, idx, group.totalRounds);
     updated = generateNextRoundForCompetition(updated, idx);
     set(
       { competition: updated, viewRound: updated.groups[idx].currentRound },
-      { label: 'Confirm elimination bracket and start' }
+      { label: 'Confirm bracket and start' },
     );
   },
 
-  confirmEliminationBracketsAndStartAll: (groupIndices) => {
+  confirmStartBracketsAndStartAll: (groupIndices) => {
     const { competition } = get();
     const rosterValidation = validateRoster(competition);
     if (!rosterValidation.valid) {
       set({ actionError: getRosterErrorMessage(rosterValidation) });
       return;
     }
-
-    // 与 startAllGroups 一致：只开当前赛段的小组，避免其它赛段的空小组把开赛整体拦下。
-    const scopeIndices = getCurrentStageGroupIndices(competition)
+    const currentStageIndices = getCurrentStageGroupIndices(competition);
+    const scopeIndices = currentStageIndices
       ?? competition.groups.map((_, index) => index);
     const scope = new Set(scopeIndices);
-    const indices = Array.from(new Set(groupIndices)).filter(index =>
-      scope.has(index)
-      &&
-      competition.groups[index]?.pairingType === 'single_elimination'
-      && competition.groups[index]?.status === 'setup'
-      && !competition.groups[index]?.eliminationBracket?.lockedAt
-    );
-    const brackets = new Map<number, NonNullable<TournamentGroup['eliminationBracket']>>();
+    const indices = Array.from(new Set(groupIndices)).filter(index => scope.has(index));
+    const lockedAt = new Date().toISOString();
+    const prepared = new Map<number, TournamentGroup>();
     for (const index of indices) {
       const group = competition.groups[index];
-      const bracket = group.eliminationBracket ?? createOrderedEliminationBracket(group.players);
-      const bracketError = validateEliminationBracket(bracket, group.players);
-      if (bracketError) {
+      if (!isBracketGroup(group)) continue;
+      const candidate = createPreparedBracketGroup(group);
+      if (!candidate) {
+        set({ actionError: getBracketErrorMessage(`${group.name}: unable to prepare bracket.`) });
+        return;
+      }
+      const error = validatePreparedGroup(candidate);
+      if (error) {
         set({
           actionError: {
-            zh: `${group.name}：单败签表校验失败：${bracketError}`,
-            en: `${group.name}: elimination bracket is invalid: ${bracketError}`,
+            zh: `${group.name}：淘汰签表校验失败：${error}`,
+            en: `${group.name}: elimination bracket is invalid: ${error}`,
           },
         });
         return;
       }
-      brackets.set(index, { ...bracket, lockedAt: bracket.lockedAt ?? new Date().toISOString() });
+      prepared.set(index, lockPreparedGroup(candidate, lockedAt));
     }
 
     let updated: TournamentCompetition = {
       ...competition,
-      rosterLockedAt: competition.rosterLockedAt ?? new Date().toISOString(),
-      groups: competition.groups.map((group, index) => {
-        const bracket = brackets.get(index);
-        return bracket ? { ...group, eliminationBracket: bracket } : group;
-      }),
+      rosterLockedAt: currentStageIndices
+        ? competition.rosterLockedAt
+        : competition.rosterLockedAt ?? lockedAt,
+      groups: competition.groups.map((group, index) => prepared.get(index) ?? group),
     };
     updated = startAllGroupsInCompetition(updated, scopeIndices);
     for (const index of scopeIndices) {
       const group = updated.groups[index];
-      if (group.status === 'in_progress' && group.currentRound === 0) {
+      if (group?.status === 'in_progress' && group.currentRound === 0) {
         updated = generateNextRoundForCompetition(updated, index);
       }
     }
-
     const currentGroup = updated.groups[updated.currentGroupIndex];
     set(
       {
         competition: updated,
         viewRound: currentGroup.currentRound > 0 ? currentGroup.currentRound : 0,
       },
-      { label: 'Confirm all elimination brackets and start' }
+      { label: 'Confirm brackets and start' },
     );
   },
 
@@ -233,6 +317,6 @@ export function createEliminationActions(
     const group = get().competition.groups[groupIdx];
     if (!group?.eliminationBracket) return true;
     return !hasPlayedDownstreamBracketMatches(group, round);
-  }
+  },
   };
 }
