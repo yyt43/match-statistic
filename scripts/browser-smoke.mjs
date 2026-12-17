@@ -293,6 +293,7 @@ try {
   }
 
   await runSetupPageSmoke(browser);
+  await runDoubleEliminationSmoke(browser);
 
   console.log('Browser smoke test passed: entry and multi-stage setup, desktop and tablet layouts, 320px and 390px touch navigation, roster import, start event, scoring, JSON/Excel/PNG exports, persistence, tab lock, language switching.');
 } finally {
@@ -613,6 +614,61 @@ async function runTouchWorkspaceSmoke(browser, viewport) {
     await tapWorkspaceSection(page, runningSections, 'matches');
   } catch (error) {
     throw new Error('Touch workspace smoke failed at ' + viewport.width + 'px: ' + error.message, { cause: error });
+  } finally {
+    await context.close();
+  }
+}
+
+async function runDoubleEliminationSmoke(browser) {
+  const context = await browser.newContext({ viewport: desktopViewport });
+  try {
+    const page = await context.newPage();
+    await preparePage(page);
+    await openSetup(page);
+    await importRosterProfiles(page);
+    await waitForRosterValues(page, ['Alice', '810000001', '81000001']);
+
+    const format = workspacePanel(page, 'format');
+    await format.getByRole('button', { name: 'Double elimination', exact: true }).click();
+    await format.getByRole('button', { name: 'Apply to this group', exact: true }).click();
+    const players = workspacePanel(page, 'players');
+    await players.locator('[data-testid="graph-bracket-tree"]').waitFor();
+    const uidIndex = await players.locator('input').evaluateAll(inputs =>
+      inputs.findIndex(input => input.value === '810000001')
+    );
+    if (uidIndex < 0) {
+      throw new Error('Double-elimination setup lost the imported UID value.');
+    }
+    const uidInput = players.locator('input').nth(uidIndex);
+    if (!await uidInput.isEnabled()) {
+      throw new Error('Double-elimination setup locked the UID field before the event started.');
+    }
+    await uidInput.fill('810000099');
+    await uidInput.blur();
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('#workspace-players input'))
+        .some(input => input.value === '810000099')
+    );
+
+    await workspacePanel(page, 'data').getByRole('button', { name: 'Start all groups', exact: true }).click();
+    const startDialog = page.getByRole('dialog').filter({ hasText: 'Confirm tournament information' });
+    await startDialog.getByRole('button', { name: 'Confirm and start', exact: true }).click();
+    const matches = workspacePanel(page, 'matches');
+    await matches.getByRole('heading', { name: /Double elimination match list/, exact: false }).waitFor();
+    await matches.getByText('UID 810000099', { exact: true }).first().waitFor();
+    await matches.getByRole('button', { name: 'Bracket', exact: true }).click();
+    await matches.locator('[data-testid="graph-bracket-tree"]').waitFor();
+    await matches.getByRole('button', { name: 'Match list', exact: true }).click();
+    await matches.getByText('#G1', { exact: true }).waitFor();
+
+    await page.getByRole('button', { name: 'Export image' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Bracket', exact: true }).click();
+    const preview = page.locator('#bracket-image');
+    await preview.locator('[data-graph-node]').first().waitFor();
+    if (await preview.locator('table').count() > 0) {
+      throw new Error('Double-elimination bracket export is still rendered as a table.');
+    }
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   } finally {
     await context.close();
   }

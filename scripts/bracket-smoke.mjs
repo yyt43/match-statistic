@@ -64,8 +64,10 @@ try {
     if (!preset) {
       await click('全部小组同时开赛');
       await click('确认并开始比赛');
-      await click('G1 2:0');
-      await page.locator('[data-node=G1] button[aria-pressed=true]').waitFor();
+      await page.locator('[data-node=G1]').waitFor();
+      await page.locator('[data-node=G1] [role="button"]').click();
+      await click('左侧 2-0');
+      await page.locator('[data-node=G1]').getByText('已完成', { exact: true }).waitFor();
     }
     console.log(preset ? 'S4 preset creation passed' : 'Blank double elimination and scoring passed');
     await page.close();
