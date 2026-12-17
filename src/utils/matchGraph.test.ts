@@ -44,6 +44,37 @@ describe('matchGraph', () => {
     expect(out.matches.every(m => m.bracketNodeId)).toBe(true);
   });
 
+  it('creates the reset final after the lower finalist wins the original final', () => {
+    const final = { id: 'F', side: 'final' as const, a: { slot: 0 }, b: { slot: 1 }, round: 1, gameType: 'bo3' as const, winnerRank: 1, loserRank: 2 };
+    const graph = {
+      size: 2,
+      nodes: [final, {
+        id: 'R1', side: 'reset' as const, a: { node: final.id, result: 'winner' as const },
+        b: { node: final.id, result: 'loser' as const }, round: 2,
+        gameType: 'bo3' as const, winnerRank: 1, loserRank: 2,
+      }],
+      finalMode: 'reset' as const,
+    };
+    const group: TournamentGroup = {
+      id: 'g', name: 'g', currentRound: 0, totalRounds: 0, status: 'in_progress',
+      pairingType: 'double_elimination', gameType: 'bo3', players: ['a', 'b'].map(player),
+      matches: [], createdAt: '', graph, graphSlots: ['a', 'b'],
+    };
+    const initial = resolveGraph(group);
+    const finalMatch = initial.matches.find(match => match.bracketNodeId === final.id)!;
+    const lowerWinner = finalMatch.player2Id;
+    const lowerWin = {
+      ...finalMatch, result: 'player2' as const, player1Games: 0, player2Games: 2,
+    };
+    const afterFinal = resolveGraph({ ...initial, matches: initial.matches.map(match =>
+      match.bracketNodeId === final.id ? lowerWin : match
+    ) });
+    expect(afterFinal.matches.find(match => match.bracketNodeId === 'R1')).toMatchObject({
+      player1Id: lowerWinner,
+      result: 'pending',
+    });
+  });
+
   it('rejects malformed unknown data', () => {
     expect(validateGraph({ size: 4, nodes: [null] } as unknown as ReturnType<typeof generateDouble>).length).toBeGreaterThan(0);
   });

@@ -281,7 +281,7 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
             </button>
             <button
               onClick={() => setActiveType('bracket')}
-              disabled={!previewGroup.eliminationBracket}
+              disabled={!previewGroup.eliminationBracket && !previewGroup.graph}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
                 activeType === 'bracket'
                   ? 'bg-gold-500/20 text-gold-400 border border-gold-500/30'
@@ -431,8 +431,8 @@ export function ImageExportModal({ isOpen, onClose, initialType = 'ranking', exp
                   : activeType === 'match'
                     ? formatText(t.exportAllGroupsMatchInfo, { count: availableGroups.length })
                     : (language === 'en'
-                        ? `Will export brackets for all ${availableGroups.length} single-elimination groups`
-                        : `将导出全部 ${availableGroups.length} 个单败淘汰小组的签表`)}
+                        ? `Will export brackets for all ${availableGroups.length} bracket groups`
+                        : `将导出全部 ${availableGroups.length} 个签表小组的淘汰签位表`)}
               </p>
               <div className="max-w-md space-y-1.5 text-slate-500 text-sm">
                 <p>· {t.exportAllGroupsTip1}</p>

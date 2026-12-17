@@ -96,6 +96,28 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
   const playerMap = new Map(group.players.map(player => [player.id, player]));
   const bracket = group.eliminationBracket;
 
+  if (!bracket && group.graph) {
+    const slots = group.graphSlots ?? [];
+    const label = (source: (typeof group.graph.nodes)[number]['a']): string => {
+      if ('slot' in source) return playerMap.get(slots[source.slot] ?? '')?.name ?? (isEnglish ? `Slot ${source.slot + 1}` : `签位 ${source.slot + 1}`);
+      return `${source.node} ${source.result === 'winner' ? (isEnglish ? 'winner' : '胜者') : (isEnglish ? 'loser' : '败者')}`;
+    };
+    return (
+      <div style={{ padding: 30, background: COLORS.paper, color: COLORS.text, fontFamily: 'system-ui, sans-serif', minWidth: 760 }}>
+        <div style={{ fontSize: 13, letterSpacing: '0.2em', color: COLORS.muted }}>MATCH STATISTIC · {isEnglish ? 'BRACKET' : '淘汰签位表'}</div>
+        <div style={{ marginTop: 10, fontSize: 30, fontWeight: 800 }}>{group.name} · {isEnglish ? 'Bracket' : '淘汰签位表'}</div>
+        <table style={{ width: '100%', marginTop: 22, borderCollapse: 'collapse', fontSize: 15 }}>
+          <thead><tr>{(isEnglish ? ['Match', 'Side', 'Player 1', 'Player 2', 'Score', 'Status'] : ['场次', '组别', '选手 1', '选手 2', '比分', '状态']).map(item => <th key={item} style={{ textAlign: 'left', padding: '10px 8px', borderBottom: `1px solid ${COLORS.divider}`, color: COLORS.muted }}>{item}</th>)}</tr></thead>
+          <tbody>{group.graph.nodes.map(node => {
+            const match = group.matches.find(item => item.bracketNodeId === node.id);
+            const score = match?.result === 'pending' || !match ? '' : `${match.player1Games ?? ''}-${match.player2Games ?? ''}`;
+            const status = !match ? (isEnglish ? 'Waiting' : '待晋级') : match.result === 'pending' ? (isEnglish ? 'Pending' : '待进行') : (isEnglish ? 'Completed' : '已完成');
+            return <tr key={node.id}><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{node.id}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{node.side}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{match ? playerMap.get(match.player1Id)?.name ?? label(node.a) : label(node.a)}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{match?.isBye ? (isEnglish ? 'BYE' : '轮空') : match ? playerMap.get(match.player2Id)?.name ?? label(node.b) : label(node.b)}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{score}</td><td style={{ padding: '9px 8px', borderBottom: `1px solid ${COLORS.divider}` }}>{status}</td></tr>;
+          })}</tbody>
+        </table>
+      </div>
+    );
+  }
   if (!bracket || view.rounds.length === 0) {
     return (
       <div style={{ padding: '48px 32px', textAlign: 'center', color: COLORS.muted, fontSize: 14 }}>
@@ -115,7 +137,7 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
   const bracketDepth = getEliminationBracketRounds(bracket.size);
   const actualRounds = group.totalRounds || bracketDepth;
   const decidesChampion = actualRounds >= bracketDepth;
-  const showChampion = Boolean(view.championId) || decidesChampion;
+  const showChampion = group.status === 'completed' && (Boolean(view.championId) || decidesChampion);
   const championWidth = showChampion ? CHAMPION_GAP + CHAMPION_WIDTH : 0;
   const totalWidth = bracketWidth + championWidth;
   const finalRound = rounds[rounds.length - 1];

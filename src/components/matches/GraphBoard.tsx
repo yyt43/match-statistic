@@ -4,14 +4,17 @@ import { useCurrentGroup, useTournamentStore } from '../../store/useTournamentSt
 import { graphImpact } from '../../utils/matchGraph';
 import { findAdvancementRecord } from '../../utils/advancement';
 import type { GraphSource, Match } from '../../types';
+import { getPlayerDisplayName } from '../../utils/playerProfiles';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 
 type Change = { id: string; a?: number; b?: number; impact: string[] };
 
-export function GraphBoard({ preview = false }: { preview?: boolean }) {
+export function GraphBoard({ preview = false, testMode = false }: { preview?: boolean; testMode?: boolean }) {
   const group = useCurrentGroup();
   const event = useTournamentStore(s => s.competition);
   const score = useTournamentStore(s => s.scoreGraph);
+  const randomGenerateAllGroups = useTournamentStore(s => s.randomGenerateAllGroups);
+  const randomGenerateCurrentRoundAllGroups = useTournamentStore(s => s.randomGenerateCurrentRoundAllGroups);
   const readOnly = useTournamentStore(s => s.isReadOnly);
   const en = useLanguagePreference().language === 'en';
   const [change, setChange] = useState<Change>();
@@ -20,7 +23,8 @@ export function GraphBoard({ preview = false }: { preview?: boolean }) {
   const graph = group.graph;
   if (!graph) return null;
   const locked = !!group.stageId && !!findAdvancementRecord(event, group.stageId);
-  const names = new Map(group.players.map(p => [p.id, p.name]));
+  const names = new Map(group.players.map(p => [p.id, getPlayerDisplayName(p)]));
+  const uids = new Map(group.players.map(p => [p.id, p.profile?.uid?.trim() ?? '']));
   const matches = new Map(group.matches.map(m => [m.bracketNodeId, m]));
   const seats = group.graphSlots ?? group.players.map(p => p.id);
   const vacant = en ? 'Empty' : '空签';
@@ -39,7 +43,19 @@ export function GraphBoard({ preview = false }: { preview?: boolean }) {
   return <section className="workspace-panel min-w-0 space-y-3 rounded-xl p-3 text-sm text-slate-200">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-semibold">{group.name} · {en ? 'Bracket' : '签表'}</h2>
-      {!preview && <button aria-pressed={ready} className="rounded-lg bg-slate-800 px-3 py-2 text-xs aria-pressed:text-gold-400" onClick={() => setReady(!ready)}>{ready ? (en ? 'Show all' : '显示全部') : (en ? `Ready (${pending})` : `只看待赛 (${pending})`)}</button>}
+      <div className="flex flex-wrap gap-2">
+        {testMode && !preview && group.status === 'in_progress' && (
+          <>
+            <button className="rounded-lg bg-slate-800 px-3 py-2 text-xs" onClick={() => randomGenerateCurrentRoundAllGroups()}>
+              {en ? 'Randomize ready matches' : '随机生成待赛结果'}
+            </button>
+            <button className="rounded-lg bg-slate-800 px-3 py-2 text-xs" onClick={() => randomGenerateAllGroups()}>
+              {en ? 'Randomize all results' : '随机生成全部赛果'}
+            </button>
+          </>
+        )}
+        {!preview && <button aria-pressed={ready} className="rounded-lg bg-slate-800 px-3 py-2 text-xs aria-pressed:text-gold-400" onClick={() => setReady(!ready)}>{ready ? (en ? 'Show all' : '显示全部') : (en ? `Ready (${pending})` : `只看待赛 (${pending})`)}</button>}
+      </div>
     </header>
     {locked && <p className="text-xs text-amber-200">{en ? 'Revert advancement before editing.' : '已确认晋级，改分前须先回退晋级。'}</p>}
     {group.status === 'completed' && <p className="text-emerald-300">{en ? 'Stage complete' : '本赛段已结束'}</p>}
@@ -54,12 +70,13 @@ export function GraphBoard({ preview = false }: { preview?: boolean }) {
         const wins = (Number(n.gameType.slice(2)) + 1) / 2;
         const initial = n.side === 'final' && graph.finalMode === 'advantage' ? graph.advantage ?? 1 : 0;
         const status = preview ? '' : !m ? (group.status === 'completed' ? (en ? 'Not played' : '未进行') : (en ? 'Waiting' : '待晋级')) : m.result === 'pending' ? (en ? 'Ready' : '待赛') : `${m.player1Games ?? '–'} : ${m.player2Games ?? '–'}`;
+        const playerUid = (id: string | undefined) => id && uids.get(id) ? `UID ${uids.get(id)}` : '';
         return <article key={n.id} data-node={n.id} className="rounded-lg border border-slate-700/60 bg-slate-800/40 p-3">
           <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
             <span><b className="text-gold-400">{n.id}</b> · {labels[n.side]} {n.round} · {n.gameType.toUpperCase()} {initial > 0 && ` (+${initial})`}</span>
             <strong className="text-slate-100">{status}</strong>
           </div>
-          <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3 break-all"><span>{a}</span><small className="text-slate-500">vs</small><span className="text-right">{b}</span></div>
+          <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3 break-all"><span>{a}{m && <small className="mt-0.5 block text-[11px] text-slate-400">{playerUid(m.player1Id)}</small>}</span><small className="text-slate-500">vs</small><span className="text-right">{b}{m && !m.isBye && <small className="mt-0.5 block text-[11px] text-slate-400">{playerUid(m.player2Id)}</small>}</span></div>
           {m && ('node' in n.a || 'node' in n.b) && <div className="mt-1 text-xs text-slate-400">{source(n.a)} / {source(n.b)}</div>}
           {m && !m.isBye && !preview && !locked && !readOnly && <div className="mt-2 flex flex-wrap gap-1">
             {Array.from({ length: wins }, (_, i) => [wins, i]).concat(Array.from({ length: wins - initial }, (_, i) => [wins - i - 1, wins])).map(([x, y]) => (

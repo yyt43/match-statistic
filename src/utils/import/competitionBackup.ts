@@ -203,6 +203,13 @@ function extractCompetition(value: unknown): ExtractedCompetition {
     return { data: record.data, version };
   }
 
+  // A few 0.8.0 builds wrote the same envelope under `competition`.
+  // Accept it here so users can recover those files without editing JSON by hand.
+  if ('competition' in record && ('formatVersion' in record || 'version' in record)) {
+    const version = readVersion(record.formatVersion ?? record.version);
+    return { data: record.competition, version };
+  }
+
   // 旧版导出文件直接是 competition 对象：没有版本字段时按最初的存储版本 1 迁移。
   if (Array.isArray(record.groups)) {
     return {
@@ -215,10 +222,11 @@ function extractCompetition(value: unknown): ExtractedCompetition {
 }
 
 function readVersion(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+  const numeric = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  if (typeof numeric !== 'number' || !Number.isInteger(numeric) || numeric < 1) {
     throw new BackupImportError('invalid-format', 'Backup version must be a positive integer.');
   }
-  return value;
+  return numeric;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
