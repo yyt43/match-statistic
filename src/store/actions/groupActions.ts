@@ -212,9 +212,14 @@ export function createGroupActions(
           && config.pairingType === 'double_elimination'
           && graph.size !== graphSizeForPlayers(count)
         ) {
-          graph = createStandardDoubleGraph(count, config.gameType, graph, config.roundGameTypes);
+          graph = createStandardDoubleGraph(count, config.gameType, graph);
         }
-        if (graph && config.pairingType === 'double_elimination' && config.roundGameTypes) {
+        if (
+          graph
+          && config.pairingType === 'double_elimination'
+          && config.roundGameTypes
+          && !config.graph
+        ) {
           graph = applyGraphRoundGameTypes(graph, config.roundGameTypes, config.gameType);
         }
         const totalRounds = config.pairingType === 'single_elimination'

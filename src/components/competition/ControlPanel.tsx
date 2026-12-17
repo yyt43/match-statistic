@@ -14,8 +14,11 @@ import type { GameType, MatchGraph, PairingType, TiebreakRule, TiebreakTemplate,
 import { exportCompetitionToFile } from '../../utils/export/fileStorage';
 import { getSingleEliminationRounds } from '../../utils/swissPairing';
 import {
+  applyGraphLaneRoundGameTypes,
   applyGraphRoundGameTypes,
   createStandardDoubleGraph,
+  getGraphLaneGameTypes,
+  getGraphLaneRounds,
   getGraphRoundCount,
   getGraphRoundGameTypes,
   graphSizeForPlayers,
@@ -321,11 +324,9 @@ export function ControlPanel({
   useEffect(() => {
     if (!draftGraph) return;
     if (draftPairingType === 'double_elimination' && draftGraph.size !== graphSizeForPlayers(draftPlayerCount)) {
-      const previousTypes = getGraphRoundGameTypes(draftGraph, draftGameType);
-      const nextGraph = createStandardDoubleGraph(draftPlayerCount, draftGameType, draftGraph, previousTypes);
-      const nextTypes = fitRoundGameTypes(previousTypes, getGraphRoundCount(nextGraph), draftGameType);
-      setDraftGraph(applyGraphRoundGameTypes(nextGraph, nextTypes, draftGameType));
-      setDraftRoundGameTypes(nextTypes);
+      const nextGraph = createStandardDoubleGraph(draftPlayerCount, draftGameType, draftGraph);
+      setDraftGraph(nextGraph);
+      setDraftRoundGameTypes(getGraphRoundGameTypes(nextGraph, draftGameType));
     } else if (draftPairingType === 'custom' && draftGraph.nodes.length === 0 && draftGraph.size !== draftPlayerCount) {
       setDraftGraph({ ...draftGraph, size: draftPlayerCount });
     }
@@ -379,6 +380,27 @@ export function ControlPanel({
     setDraftRoundGameTypes(next);
     if (draftPairingType === 'double_elimination') {
       setDraftGraph(graph => graph ? applyGraphRoundGameTypes(graph, next, draftGameType) : graph);
+    }
+  };
+
+  const handleDraftLaneGameTypeChange = (
+    side: 'upper' | 'lower',
+    laneRound: number,
+    gameType: GameType,
+  ) => {
+    if (!draftGraph) return;
+    const current = getGraphLaneGameTypes(draftGraph, side, draftGameType);
+    const next = [...current];
+    next[laneRound - 1] = gameType;
+    const nextGraph = applyGraphLaneRoundGameTypes(draftGraph, side, next, draftGameType);
+    setDraftGraph(nextGraph);
+    setDraftRoundGameTypes(getGraphRoundGameTypes(nextGraph, draftGameType));
+  };
+
+  const handleDraftGraphChange = (nextGraph: MatchGraph) => {
+    setDraftGraph(nextGraph);
+    if (draftPairingType === 'double_elimination') {
+      setDraftRoundGameTypes(getGraphRoundGameTypes(nextGraph, draftGameType));
     }
   };
 
@@ -818,7 +840,7 @@ export function ControlPanel({
                   </div>
                 )}
 
-                {(draftPairingType === 'single_elimination' || draftPairingType === 'double_elimination') && (
+                {draftPairingType === 'single_elimination' && (
                   <div className="space-y-2">
                     <label className="text-xs font-medium text-slate-300">{isEnglish ? 'Match length per round' : '每轮比赛局数'}</label>
                     <div className="space-y-1.5">
@@ -846,6 +868,51 @@ export function ControlPanel({
                   </div>
                 )}
 
+                {draftPairingType === 'double_elimination' && draftGraph && (
+                  <div className="space-y-3">
+                    {(['upper', 'lower'] as const).map(side => {
+                      const laneRoundCount = getGraphLaneRounds(draftGraph, side).length;
+                      const laneTypes = getGraphLaneGameTypes(draftGraph, side, draftGameType);
+                      return (
+                        <div key={side} className="space-y-2">
+                          <label className="text-xs font-medium text-slate-300">
+                            {side === 'upper'
+                              ? (isEnglish ? 'Winners bracket match length per round' : '胜者组每轮比赛局数')
+                              : (isEnglish ? 'Losers bracket match length per round' : '败者组每轮比赛局数')}
+                          </label>
+                          <div className="space-y-1.5">
+                            {Array.from({ length: laneRoundCount }, (_, index) => index + 1).map(round => (
+                              <div key={round} className="flex items-center gap-2">
+                                <span className="w-20 shrink-0 text-xs text-slate-300">
+                                  {side === 'upper'
+                                    ? (isEnglish ? `Upper R${round}` : `胜者组第${round}轮`)
+                                    : (isEnglish ? `Lower R${round}` : `败者组第${round}轮`)}
+                                </span>
+                                <div className="min-w-0 flex-1 grid grid-cols-4 gap-1.5">
+                                  {(['bo1', 'bo3', 'bo5', 'bo7'] as GameType[]).map(gt => (
+                                    <button
+                                      key={gt}
+                                      onClick={() => handleDraftLaneGameTypeChange(side, round, gt)}
+                                      aria-pressed={laneTypes[round - 1] === gt}
+                                      className={`py-1.5 rounded text-[11px] font-medium transition-colors ${
+                                        laneTypes[round - 1] === gt
+                                          ? 'bg-slate-700 text-white ring-1 ring-inset ring-slate-500/60'
+                                          : 'bg-slate-800/60 text-slate-300 hover:bg-slate-700/80'
+                                      }`}
+                                    >
+                                      {gt.toUpperCase()}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {draftPairingType === 'swiss' && (
                   <TiebreakSettings
                     gameType={draftGameType}
@@ -865,7 +932,7 @@ export function ControlPanel({
                     </div>
                     <GraphEditor
                       graph={draftGraph}
-                      onChange={setDraftGraph}
+                      onChange={handleDraftGraphChange}
                       en={isEnglish}
                       gameType={draftGameType}
                       mode="double"
@@ -886,7 +953,7 @@ export function ControlPanel({
                     <div className="mt-3">
                       <GraphEditor
                         graph={draftGraph}
-                        onChange={setDraftGraph}
+                        onChange={handleDraftGraphChange}
                         en={isEnglish}
                         gameType={draftGameType}
                         mode="custom"

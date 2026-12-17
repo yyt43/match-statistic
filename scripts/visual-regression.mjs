@@ -77,8 +77,12 @@ try {
     await page.getByTitle('帮助与说明').first().click();
     await page.getByText('功能概览').waitFor();
     await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => window.scrollTo(0, 0));
     if (scene.scrollToText) {
-      await page.getByRole('heading', { name: scene.scrollToText }).scrollIntoViewIfNeeded();
+      await page.getByRole('heading', { name: scene.scrollToText }).evaluate(element => {
+        const top = element.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo(0, Math.max(0, top - 72));
+      });
       await page.waitForTimeout(100);
     }
     const baselinePath = join(root, 'visual-baselines', `${scene.name}.png`);

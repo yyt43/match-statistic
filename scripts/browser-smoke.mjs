@@ -630,10 +630,30 @@ async function runDoubleEliminationSmoke(browser) {
 
     const format = workspacePanel(page, 'format');
     await format.getByRole('button', { name: 'Double elimination', exact: true }).click();
+    const upperLengths = () => format
+      .getByText('Winners bracket match length per round', { exact: true })
+      .locator('..');
+    const lowerLengths = () => format
+      .getByText('Losers bracket match length per round', { exact: true })
+      .locator('..');
+    await upperLengths().getByRole('button', { name: 'BO1', exact: true }).first().click();
+    await lowerLengths().getByRole('button', { name: 'BO7', exact: true }).first().click();
+    if (
+      await upperLengths().getByRole('button', { name: 'BO1', exact: true }).first().getAttribute('aria-pressed') !== 'true'
+      || await lowerLengths().getByRole('button', { name: 'BO7', exact: true }).first().getAttribute('aria-pressed') !== 'true'
+    ) {
+      throw new Error('Winners and losers bracket match lengths were not set independently.');
+    }
     await format.getByRole('button', { name: 'Apply to this group', exact: true }).click();
     await format.getByText('Double-elimination final rules', { exact: true }).waitFor();
     await format.getByText('Rounds (auto-calculated)', { exact: true }).waitFor();
-    await format.getByRole('button', { name: 'BO5', exact: true }).first().click();
+    if (
+      await upperLengths().getByRole('button', { name: 'BO1', exact: true }).first().getAttribute('aria-pressed') !== 'true'
+      || await lowerLengths().getByRole('button', { name: 'BO7', exact: true }).first().getAttribute('aria-pressed') !== 'true'
+    ) {
+      throw new Error('Applied double-elimination settings lost the independent lane lengths.');
+    }
+    await lowerLengths().getByRole('button', { name: 'BO5', exact: true }).first().click();
     await format.getByRole('button', { name: 'Apply to this group', exact: true }).click();
     const players = workspacePanel(page, 'players');
     if (await players.locator('[data-testid="graph-bracket-tree"]').count() > 0) {
@@ -661,7 +681,7 @@ async function runDoubleEliminationSmoke(browser) {
     await startDialog.getByRole('button', { name: 'Confirm and start', exact: true }).click();
     const bracketDialog = page.getByRole('dialog').filter({ hasText: 'Set double-elimination bracket' });
     await bracketDialog.locator('[data-testid="graph-bracket-tree"]').waitFor();
-    await bracketDialog.getByText('Upper-bracket drops enter these matches', { exact: true }).waitFor();
+    await bracketDialog.getByText('Cross-region progression and drop mapping', { exact: true }).waitFor();
     const slotButtons = bracketDialog.locator('[data-graph-slot]');
     const slotsBefore = await slotButtons.evaluateAll(buttons => buttons.map(button => button.textContent?.trim()));
     await slotButtons.nth(0).click();
@@ -677,7 +697,7 @@ async function runDoubleEliminationSmoke(browser) {
     await matches.getByText('UID 810000099', { exact: true }).first().waitFor();
     await matches.getByRole('button', { name: 'Bracket', exact: true }).click();
     await matches.locator('[data-testid="graph-bracket-tree"]').waitFor();
-    await matches.getByText('Upper-bracket drops enter these matches', { exact: true }).waitFor();
+    await matches.getByText('Cross-region progression and drop mapping', { exact: true }).waitFor();
     const clipped = await matches.locator('[data-graph-node]').evaluateAll(nodes =>
       nodes.filter(node => {
         const box = node.getBoundingClientRect();

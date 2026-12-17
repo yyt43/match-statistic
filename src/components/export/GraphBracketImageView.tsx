@@ -161,7 +161,7 @@ export function GraphBracketImageView({
             : (isEnglish ? `Round ${round.round}` : `第 ${round.round} 轮`);
           return (
             <div
-              key={`round-${round.lane}-${round.round}`}
+              key={`round-${round.lane}-${round.round}-${round.x}`}
               style={{
                 position: 'absolute',
                 left: round.x,
@@ -201,7 +201,7 @@ export function GraphBracketImageView({
             }}
           >
             <div style={{ height: 20, lineHeight: '20px', fontSize: 12, fontWeight: 700, color: COLORS.upper }}>
-              {isEnglish ? 'Upper-bracket drops enter these matches' : '胜者组落败后，转入对应场次'}
+              {isEnglish ? 'Cross-region progression and drop mapping' : '跨区晋级与落场对应'}
             </div>
             {layout.dropLinks.links.map((link, index) => {
               const column = index % 4;
@@ -221,7 +221,11 @@ export function GraphBracketImageView({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {link.fromNodeId}{link.fromResult === 'loser' ? (isEnglish ? ' L' : '负') : (isEnglish ? ' W' : '胜')}
+                  {link.fromNodeId}{link.kind === 'region'
+                    ? ''
+                    : link.fromResult === 'loser'
+                      ? (isEnglish ? ' L' : '负')
+                      : (isEnglish ? ' W' : '胜')}
                   {' → '}{link.toNodeId}
                 </div>
               );

@@ -37,6 +37,50 @@ export function applyGraphRoundGameTypes(
   };
 }
 
+export type GraphBracketSide = 'upper' | 'lower' | 'final';
+
+function nodeBelongsToGraphSide(node: GraphNode, side: GraphBracketSide): boolean {
+  if (side === 'upper') return node.side === 'upper';
+  if (side === 'lower') return node.side === 'lower';
+  return node.side === 'final' || node.side === 'reset';
+}
+
+export function getGraphLaneRounds(graph: MatchGraph, side: GraphBracketSide): number[] {
+  return Array.from(new Set(
+    graph.nodes
+      .filter(node => nodeBelongsToGraphSide(node, side))
+      .map(node => node.round),
+  )).sort((a, b) => a - b);
+}
+
+export function getGraphLaneGameTypes(
+  graph: MatchGraph,
+  side: GraphBracketSide,
+  fallback: GameType = 'bo3',
+): GameType[] {
+  return getGraphLaneRounds(graph, side).map(round =>
+    graph.nodes.find(node => nodeBelongsToGraphSide(node, side) && node.round === round)?.gameType
+    ?? fallback
+  );
+}
+
+export function applyGraphLaneRoundGameTypes(
+  graph: MatchGraph,
+  side: GraphBracketSide,
+  gameTypes: GameType[],
+  fallback: GameType = 'bo3',
+): MatchGraph {
+  const rounds = getGraphLaneRounds(graph, side);
+  return {
+    ...graph,
+    nodes: graph.nodes.map(node => {
+      if (!nodeBelongsToGraphSide(node, side)) return node;
+      const index = rounds.indexOf(node.round);
+      return { ...node, gameType: gameTypes[index] ?? fallback };
+    }),
+  };
+}
+
 // Kahn's algorithm keeps imported graphs independent of row order and recursion depth.
 function topology(nodes: GraphNode[]) {
   const byId = new Map(nodes.map(node => [node.id, node]));
@@ -168,8 +212,24 @@ export function createStandardDoubleGraph(
   roundGameTypes?: GameType[],
 ): MatchGraph {
   const graph = generateDouble(graphSizeForPlayers(playerCount));
-  const types = roundGameTypes ?? getGraphRoundGameTypes(previous ?? graph, gameType);
-  const nodes = applyGraphRoundGameTypes(graph, types, gameType).nodes;
+  let configured = graph;
+  if (roundGameTypes) {
+    configured = applyGraphRoundGameTypes(graph, roundGameTypes, gameType);
+  } else if (previous) {
+    for (const side of ['upper', 'lower', 'final'] as const) {
+      const laneTypes = getGraphLaneGameTypes(previous, side, gameType);
+      if (laneTypes.length > 0) {
+        configured = applyGraphLaneRoundGameTypes(configured, side, laneTypes, gameType);
+      }
+    }
+  } else {
+    configured = applyGraphRoundGameTypes(
+      graph,
+      new Array(getGraphRoundCount(graph)).fill(gameType),
+      gameType,
+    );
+  }
+  const nodes = configured.nodes;
   const finalMode = previous?.finalMode ?? 'single';
   if (finalMode === 'reset') {
     const final = nodes.find(node => node.side === 'final');
@@ -187,7 +247,7 @@ export function createStandardDoubleGraph(
     }
   }
   return {
-    ...graph,
+    ...configured,
     nodes,
     finalMode,
     advantage: finalMode === 'advantage' ? previous?.advantage ?? 1 : undefined,

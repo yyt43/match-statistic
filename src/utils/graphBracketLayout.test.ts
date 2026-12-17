@@ -32,8 +32,10 @@ describe('buildGraphBracketLayout', () => {
       }
     }
     for (const round of layout.rounds) {
-      const nodes = layout.nodes.filter(node => node.lane === round.lane && node.node.round === round.round);
-      expect(new Set(nodes.map(node => node.x))).toEqual(new Set([round.x]));
+      const nodes = layout.nodes.filter(node =>
+        node.lane === round.lane && node.node.round === round.round && node.x === round.x
+      );
+      expect(nodes.length).toBeGreaterThan(0);
     }
   });
 
@@ -59,5 +61,13 @@ describe('buildGraphBracketLayout', () => {
     const final = layout.nodes.find(node => node.node.id === 'G22')!;
     const bracketNodes = layout.nodes.filter(node => node.node.id !== 'G22');
     expect(final.x).toBeGreaterThan(Math.max(...bracketNodes.map(node => node.x + node.width)));
+  });
+
+  it('wraps large double-elimination lanes into side-by-side regions for a landscape image', () => {
+    const layout = buildGraphBracketLayout(generateDouble(64));
+
+    expect(layout.width / layout.height).toBeGreaterThan(1.2);
+    expect(layout.nodes.some(node => node.region > 0)).toBe(true);
+    expect(layout.dropLinks?.links.some(link => link.kind === 'region')).toBe(true);
   });
 });

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyGraphLaneRoundGameTypes,
   createStandardDoubleGraph,
+  getGraphLaneGameTypes,
   generateDouble,
-  getGraphRoundGameTypes,
   resolveGraph,
   validateGraph,
 } from './matchGraph';
@@ -86,7 +87,10 @@ describe('matchGraph', () => {
   });
 
   it('rebuilds a standard double-elimination graph while keeping final rules and round lengths', () => {
-    const previous = createStandardDoubleGraph(4, 'bo3', undefined, ['bo1', 'bo3', 'bo5', 'bo7']);
+    let previous = createStandardDoubleGraph(4, 'bo3');
+    previous = applyGraphLaneRoundGameTypes(previous, 'upper', ['bo1', 'bo5'], 'bo3');
+    previous = applyGraphLaneRoundGameTypes(previous, 'lower', ['bo3', 'bo7'], 'bo3');
+    previous = applyGraphLaneRoundGameTypes(previous, 'final', ['bo7'], 'bo3');
     previous.finalMode = 'advantage';
     previous.advantage = 1;
     const rebuilt = createStandardDoubleGraph(9, 'bo3', previous);
@@ -94,7 +98,22 @@ describe('matchGraph', () => {
     expect(rebuilt.size).toBe(16);
     expect(rebuilt.finalMode).toBe('advantage');
     expect(rebuilt.advantage).toBe(1);
-    expect(getGraphRoundGameTypes(rebuilt).slice(0, 4)).toEqual(['bo1', 'bo3', 'bo5', 'bo7']);
+    expect(getGraphLaneGameTypes(rebuilt, 'upper').slice(0, 2)).toEqual(['bo1', 'bo5']);
+    expect(getGraphLaneGameTypes(rebuilt, 'lower').slice(0, 2)).toEqual(['bo3', 'bo7']);
+    expect(getGraphLaneGameTypes(rebuilt, 'final')).toEqual(['bo7']);
     expect(validateGraph(rebuilt)).toEqual([]);
+  });
+
+  it('updates winners and losers bracket round lengths independently', () => {
+    const graph = createStandardDoubleGraph(8, 'bo3');
+    const upperChanged = applyGraphLaneRoundGameTypes(graph, 'upper', ['bo1', 'bo5'], 'bo3');
+
+    expect(getGraphLaneGameTypes(upperChanged, 'upper').slice(0, 2)).toEqual(['bo1', 'bo5']);
+    expect(getGraphLaneGameTypes(upperChanged, 'lower')).toEqual(
+      getGraphLaneGameTypes(graph, 'lower'),
+    );
+    expect(getGraphLaneGameTypes(upperChanged, 'final')).toEqual(
+      getGraphLaneGameTypes(graph, 'final'),
+    );
   });
 });
