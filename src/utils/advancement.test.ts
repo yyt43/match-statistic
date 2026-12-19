@@ -308,6 +308,59 @@ describe('stage advancement', () => {
     expect(getStageGroups(reverted, stages[2])[0].players).toHaveLength(0);
   });
 
+  it('removes descendant advancement records and stale graph history on revert', () => {
+    const competition = finishGroupStage(buildCompetition([
+      { id: 'top-two', fromRank: 1, toRank: 2, targetStageId: 'stage-playoff' },
+      { id: 'breakout', fromRank: 3, toRank: 6, targetStageId: 'stage-breakout' },
+    ]));
+    const confirmed = confirmStageAdvancement(
+      competition,
+      computeStageAdvancement(competition, 'stage-group')
+    );
+    const withDescendantRecord = {
+      ...confirmed,
+      stageAdvancements: [
+        ...(confirmed.stageAdvancements ?? []),
+        {
+          id: 'old-breakout-record',
+          sourceStageId: 'stage-breakout',
+          confirmedAt: '2026-12-19T00:00:00.000Z',
+          seats: [],
+          breakoutPairings: [],
+        },
+      ],
+      groups: confirmed.groups.map(group => group.stageId
+        ? { ...group, graphHistory: [{ at: '2026-12-19T00:00:00.000Z', node: 'G1', before: '—', after: '2:0', cleared: [] }] }
+        : group),
+    };
+
+    const reverted = revertStageAdvancement(withDescendantRecord, 'stage-group');
+
+    expect(reverted.stageAdvancements ?? []).toEqual([]);
+    expect(reverted.groups.filter(group => group.stageId !== 'stage-group').every(group => group.graphHistory === undefined)).toBe(true);
+  });
+
+  it('rejects the same player being manually sent to two S4-style destinations', () => {
+    const competition = finishGroupStage(buildCompetition([
+      { id: 'top-two', fromRank: 1, toRank: 2, targetStageId: 'stage-playoff' },
+      { id: 'breakout', fromRank: 3, toRank: 6, targetStageId: 'stage-breakout' },
+    ]));
+    const preview = computeStageAdvancement(competition, 'stage-group');
+    const direct = preview.seats.find(seat => seat.targetStageId === 'stage-playoff');
+    expect(direct).toBeDefined();
+
+    const duplicated = confirmStageAdvancement(competition, {
+      ...preview,
+      seats: [
+        ...preview.seats,
+        { ...direct!, targetStageId: 'stage-breakout', targetSlot: 0 },
+      ],
+      reason: 'referee route adjustment',
+    });
+
+    expect(duplicated).toBe(competition);
+  });
+
   it('only locks upstream results once the downstream stage has results', () => {
     const competition = finishGroupStage(buildCompetition([
       { id: 'top-two', fromRank: 1, toRank: 2, targetStageId: 'stage-playoff' },
@@ -657,7 +710,7 @@ describe('stage advancement', () => {
     expect(new Set(allCodes).size).toBe(allCodes.length);
   });
 
-  it('never seeds the same participant twice into one bracket', () => {
+  it('rejects duplicate participant seats instead of silently dropping one', () => {
     const competition = finishGroupStage(buildCompetition([
       { id: 'top-two', fromRank: 1, toRank: 2, targetStageId: 'stage-playoff' },
       { id: 'breakout', fromRank: 3, toRank: 6, targetStageId: 'stage-breakout' },
@@ -669,12 +722,7 @@ describe('stage advancement', () => {
       seats: [...preview.seats, { ...seat, targetSlot: 15 }],
     };
 
-    const updated = confirmStageAdvancement(competition, duplicated);
-    const playoff = updated.groups.find(group => group.stageId === 'stage-playoff')!;
-    const codes = playoff.players.map(player => player.participantCode);
-
-    expect(new Set(codes).size).toBe(codes.length);
-    expect(playoff.eliminationBracket?.slots.filter(Boolean)).toHaveLength(codes.length);
+    expect(confirmStageAdvancement(competition, duplicated)).toBe(competition);
   });
 
   it('leaves advanced brackets editable until the stage is started', () => {

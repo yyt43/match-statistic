@@ -276,10 +276,23 @@ function validateAdvancementSeats(
 ): string[] {
   const errors: string[] = [];
   const identities = new Map<string, StageAdvancementSeat>();
+  const players = new Map<string, StageAdvancementSeat>();
   const slots = new Map<string, StageAdvancementSeat>();
   for (const seat of seats) {
     const label = describeSeat(seat);
     const targetStageId = seat.targetStageId ?? '';
+    const duplicatePlayer = players.get(seat.playerId);
+    if (duplicatePlayer) {
+      errors.push(
+        message(
+          language,
+          `晋级席位重复：${describeSeat(duplicatePlayer)} 与 ${label} 是同一选手，不能同时进入多个去向。`,
+          `Duplicate advancement seat: ${describeSeat(duplicatePlayer)} and ${label} refer to the same player, who cannot be sent to multiple destinations.`
+        )
+      );
+    } else {
+      players.set(seat.playerId, seat);
+    }
     const identityKeys = [
       seat.participantCode?.trim() ? `code:${seat.participantCode.trim()}` : '',
       seat.uid?.trim() ? `uid:${seat.uid.trim()}` : '',
@@ -1710,15 +1723,16 @@ export function confirmStageAdvancement(
     && preview.seats.every(seat => !seat.targetStageId);
   if (latest.errors.length && !legacyRecord) return competition;
   if ((latest.qualificationRequired || preview.qualificationRequired) && !preview.reason?.trim()) return competition;
-  const seen = new Set<string>();
   const seats: StageAdvancementSeat[] = [];
   for (const seat of preview.seats) {
     if (seat.sourceStageId !== preview.sourceStageId) return competition;
     if (!legacyRecord && (!seat.targetStageId || !latest.targetStageIds.includes(seat.targetStageId))) return competition;
-    if (seen.has(seat.playerId)) continue;
-    seen.add(seat.playerId);
     seats.push({ ...seat });
   }
+
+  // Manual edits must be validated as submitted. Silently dropping a duplicate
+  // player here can turn a referee's route change into a smaller downstream roster.
+  if (validateAdvancementSeats(competition, seats, language).length > 0) return competition;
 
   // 该赛段已确认晋级且下游已有赛果：重复确认会覆盖下游数据，直接拒绝。
   if (isStageResultLocked(competition, preview.sourceStageId)) return competition;
@@ -1756,11 +1770,18 @@ export function revertStageAdvancement(
   competition: TournamentCompetition,
   sourceStageId: string
 ): TournamentCompetition {
-  const stageIds = new Set(
-    getDownstreamStages(competition, sourceStageId).map(stage => stage.id)
-  );
+  const stageIds = new Set<string>();
+  const queue = [sourceStageId];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const stage of getDownstreamStages(competition, current)) {
+      if (stage.id === sourceStageId || stageIds.has(stage.id)) continue;
+      stageIds.add(stage.id);
+      queue.push(stage.id);
+    }
+  }
   const records = (competition.stageAdvancements ?? []).filter(
-    record => record.sourceStageId !== sourceStageId
+    record => record.sourceStageId !== sourceStageId && !stageIds.has(record.sourceStageId)
   );
   if (stageIds.size === 0) return { ...competition, stageAdvancements: records };
 
@@ -1774,6 +1795,7 @@ export function revertStageAdvancement(
           currentRound: 0,
           eliminationBracket: undefined,
           graphSlots: undefined,
+          graphHistory: undefined,
         }
       : group
   );

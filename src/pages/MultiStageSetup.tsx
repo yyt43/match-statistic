@@ -978,12 +978,14 @@ export default function MultiStageSetup() {
 
   const doStartEvent = () => {
     if (isReadOnly) return;
+    const isUnmodifiedS4Preset = preset === 'poetry_cup_s4'
+      && JSON.stringify(stages) === JSON.stringify(createPoetryCupS4DraftStages());
     const nextCompetition = createMultiStageCompetition(
       nameInput.trim() || '多阶段赛事',
       stages,
       preset === 'poetry_cup_s3'
         ? { workflow: 'poetry_cup_s3' }
-        : preset === 'poetry_cup_s4' ? { workflow: 'poetry_cup_s4' }
+        : isUnmodifiedS4Preset ? { workflow: 'poetry_cup_s4' }
         : preset === 'resonance_cup'
           ? { workflow: 'resonance_cup' }
           : {}
