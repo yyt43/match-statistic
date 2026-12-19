@@ -221,7 +221,7 @@ export const HELP_CONTENT_ZH: HelpCopy = {
       summary: '双败可全员从胜者组开打，也可像 S4 一样，胜败组各从 8 人开始。',
       steps: [
         '在多阶段赛事选择诗意杯 S4。导入 A、B 两组各 32 人，打四轮 BO3。每组前两名直通胜者组，其余三胜者每组最多八人进入突围，不足不补两胜者。',
-        '同战绩跨资格线时先核对资格加赛，不能仅凭小分淘汰。确认晋级前核对名单与签位，手动调整须填写原因。',
+        '同战绩跨资格线时先核对资格加赛，不能仅凭小分淘汰。确认晋级前核对名单与签位；在预览中添加选手会替换其原有去向，并须填写人工调整原因。回退上游时会同时清空所有下游晋级记录。',
         '突围 BO3 首轮跨组，次轮胜者对胜者、败者对败者。2–0 进胜者组，1–1 进败者组，0–2 淘汰。',
         'G5 可先于 G1 开打。G9 等待 G1 败者和 G5 胜者。待晋级不等于轮空：轮空只产生胜者，双空签继续传空。',
         'G1–G8 为 BO3，G9–G21 为 BO5，G22 单场 BO7，无优势、不重置。裁判处理牌组、禁用和游戏内双负，只报最终比分。',
@@ -418,7 +418,7 @@ export const HELP_CONTENT_EN: HelpCopy = {
       summary: 'Start everyone in the upper bracket or, as in S4, start eight players in each bracket.',
       steps: [
         'Select Poetry Cup S4 in multi-stage setup. Import groups A and B with 32 players each for four BO3 Swiss rounds. The top two per group go straight to the upper bracket. Take up to eight remaining three-win players per group for breakout. Do not fill vacancies with two-win players.',
-        'If equal records straddle a qualification cutoff, review the playoff instead of eliminating players on tiebreak stats. Check slots before confirming advancement and record a reason for manual changes.',
+        'If equal records straddle a qualification cutoff, review the playoff instead of eliminating players on tiebreak stats. Check slots before confirming advancement; adding a player in the preview replaces that player’s previous destination and requires a reason for the manual change. Reverting an upstream stage also clears all downstream advancement records.',
         'The BO3 breakout starts across groups, then pairs winners against winners and losers against losers. A 2–0 record leads to the upper bracket, 1–1 to the lower bracket, and 0–2 to elimination.',
         'G5 can precede G1. G9 needs the loser of G1 and the winner of G5. Pending is not a bye. A bye produces no loser; two empty slots pass no player onward.',
         'G1–G8 are BO3, G9–G21 are BO5, and G22 is one BO7 without an advantage or reset. Referees handle decks, bans, and in-game double losses. Enter only the final match score.',
@@ -474,7 +474,7 @@ export const HELP_CONTENT_EN: HelpCopy = {
     { question: 'Why is ranking export restricted?', answer: 'Rankings and summaries require every match in the round to be complete so players have comparable game counts. Match-table export is unrestricted.' },
     { question: 'Do playoffs affect regular rankings?', answer: 'No. Playoffs only separate tied placements and do not change opponent rates or other regular tiebreak metrics.' },
     { question: 'Why can a breakout or playoff stage not start?', answer: 'A downstream stage needs the upstream advancement to be confirmed first. Calculate and confirm it in the stage-advancement panel, then the roster is written and the stage can start.' },
-    { question: 'Why can group-stage results no longer be edited?', answer: 'Once the advancement is confirmed and the downstream stage has started, upstream results lock. Clear the downstream stage, revert the advancement, edit the results, then confirm again.' },
+    { question: 'Why can group-stage results no longer be edited?', answer: 'Once the advancement is confirmed and the downstream stage has started, upstream results lock. Clear the downstream stage, revert the advancement (which also clears all downstream advancement records), edit the results, then confirm again.' },
     { question: 'Are playoff seeds random?', answer: 'New Poetry Cup S3 and Resonance Cup presets use the same fixed seeds: A1-B4, C2-D3, B1-C4, D2-A3, C1-D4, A2-B3, D1-A4, B2-C3. They are filled from the group standings on confirmation, with byes when fewer players qualify.' },
     { question: 'Why does the downstream bracket have a different size than I expected?', answer: 'With "by wins" selection the number of advancers depends on results (requiring at least 4 wins may send 10 or 12 players). The bracket and round count are generated from the actual headcount; fill in "best N across groups" on that destination if you need a fixed number.' },
     { question: 'Why does the breakout stage only have a few matches?', answer: 'With rank pairing, an odd pool or a missing rank leaves someone without a partner. Since 0.7.3 the default is to advance that player straight to the next stage instead of parking them in a bye slot here, so only real matches remain; switch "Unpaired players" back to "bye slot in this stage" to restore the old behaviour.' },

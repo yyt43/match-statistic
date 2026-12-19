@@ -5,6 +5,7 @@ import { useLanguagePreference } from '../../i18n/context';
 import { useTournamentStore } from '../../store/useTournamentStore';
 import { getOrderedStages } from '../../utils/multiStage';
 import { getStageGroups } from '../../utils/multiStage';
+import { normalizeSeatingPlan } from '../../utils/advancementPlan';
 import { buildRankedGroup } from '../../store/competitionState';
 import {
   findAdvancementRecord,
@@ -40,8 +41,9 @@ export function StageAdvancementPanel() {
   const [adjustReason, setAdjustReason] = useState('');
   const [extraSeats, setExtraSeats] = useState<StageAdvancementSeat[]>([]);
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  const seatKey = (seat: StageAdvancementSeat, index: number) =>
-    `${seat.targetStageId ?? ''}:${seat.participantCode ?? seat.playerId}:${index}`;
+  // A player can have only one active outcome. Keying exclusions by player keeps
+  // them stable when a manual route replacement removes the original preview seat.
+  const seatKey = (seat: StageAdvancementSeat) => seat.playerId;
   const playoffBlocked = preview?.errors.filter(error =>
     error.startsWith('资格加赛：') || error.startsWith('Qualification playoff: ')
   ) ?? [];
@@ -242,7 +244,7 @@ export function StageAdvancementPanel() {
                     </div>
                     <ul className="space-y-1">
                       {seats.map((seat, index) => {
-                        const key = seatKey(seat, preview.seats.indexOf(seat));
+                        const key = seatKey(seat);
                         const isExcluded = excludedSeats.has(key);
                         return (
                           <li
@@ -298,14 +300,54 @@ export function StageAdvancementPanel() {
                             item.group.id === groupId && item.rank === Number(rankText)
                           );
                           if (!entry) return;
+                          const targetSeating = normalizeSeatingPlan(stage);
+                          const fixedSlots = targetSeating.mode === 'fixedSlots'
+                            ? (targetSeating.slots ?? []).slice().sort((a, b) => a.slot - b.slot)
+                            : [];
+                          const reservedSlots = new Set(
+                            fixedSlots.filter(rule => Boolean(rule.outcome)).map(rule => rule.slot)
+                          );
+                          const activePreviewSeats = preview.seats.filter(item =>
+                            item.targetStageId === stage.id
+                            && item.playerId !== entry.player.id
+                            && !excludedSeats.has(seatKey(item))
+                          );
+                          const activeExtraSeats = extraSeats.filter(item =>
+                            item.targetStageId === stage.id && item.playerId !== entry.player.id
+                          );
                           const usedSlots = new Set(
-                            [...preview.seats, ...extraSeats]
-                              .filter(item => item.targetStageId === stage.id)
+                            [...activePreviewSeats, ...activeExtraSeats]
                               .map(item => item.targetSlot)
                               .filter((slot): slot is number => slot !== undefined)
                           );
-                          let slot = 0;
-                          while (usedSlots.has(slot)) slot += 1;
+                          const slotCapacity = stage.graph?.size
+                            ?? Math.max(0, ...fixedSlots.map(rule => rule.slot + 1));
+                          const slotCandidates = fixedSlots.length > 0
+                            ? fixedSlots.map(rule => rule.slot)
+                            : Array.from({ length: slotCapacity }, (_, slot) => slot);
+                          const slot = slotCandidates.find(candidate =>
+                            !usedSlots.has(candidate) && !reservedSlots.has(candidate)
+                          );
+                          if (slot === undefined) {
+                            event.target.value = '';
+                            setConfirmError(
+                              isEnglish
+                                ? `No available slot remains in ${stage.name}. Remove a seat or choose a different destination.`
+                                : `「${stage.name}」没有可用签位，请先取消一个席位或选择其他去向。`
+                            );
+                            return;
+                          }
+                          // A manual route change replaces the same source player in
+                          // any previous destination instead of creating two seats.
+                          setPreview(current => current
+                            ? { ...current, seats: current.seats.filter(item => item.playerId !== entry.player.id) }
+                            : current);
+                          setExcludedSeats(current => {
+                            const next = new Set(current);
+                            next.delete(entry.player.id);
+                            return next;
+                          });
+                          setExtraSeats(current => current.filter(item => item.playerId !== entry.player.id));
                           setExtraSeats(current => [
                             ...current,
                             {
@@ -332,7 +374,7 @@ export function StageAdvancementPanel() {
                           {isEnglish ? 'Add a seat from the source stage…' : '从来源赛段添加席位…'}
                         </option>
                         {candidates
-                          .filter(entry => ![...preview.seats.filter((_, index) => !excludedSeats.has(seatKey(preview.seats[index], index))), ...extraSeats].some(seat =>
+                          .filter(entry => ![...preview.seats.filter(seat => !excludedSeats.has(seatKey(seat))), ...extraSeats].some(seat =>
                             seat.participantCode === entry.player.participantCode
                           ))
                           .map(entry => (
@@ -396,9 +438,7 @@ export function StageAdvancementPanel() {
                     {
                       ...preview,
                       seats: [
-                        ...preview.seats.filter(
-                          (seat, index) => !excludedSeats.has(seatKey(seat, index))
-                        ),
+                        ...preview.seats.filter(seat => !excludedSeats.has(seatKey(seat))),
                         ...extraSeats,
                       ],
                       reason: adjustReason.trim() || undefined,

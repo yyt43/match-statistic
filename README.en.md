@@ -26,7 +26,7 @@ Open **Help & instructions** in the app for pairing, ranking, bye, withdrawal, a
 
 Choose **Multi-stage event → Poetry Cup S4** and import two groups of 32. After four Swiss rounds, check the two direct qualifiers per group and the remaining three-win players. Resolve any disputed cutoffs before confirming advancement.
 
-In the two-round breakout, 2–0 players join the direct qualifiers in the upper bracket and 1–1 players enter the lower bracket. Record any ready match, even G5 before G1. Both opening rounds are BO3, G9–G21 are BO5, and G22 is one BO7 with no starting advantage or reset. Referees handle deck rules, bans, and in-game double losses; enter only the final match score.
+In the two-round breakout, 2–0 players join the direct qualifiers in the upper bracket and 1–1 players enter the lower bracket. Record any ready match, even G5 before G1. Both opening rounds are BO3, G9–G21 are BO5, and G22 is one BO7 with no starting advantage or reset. Referees handle deck rules, bans, and in-game double losses; enter only the final match score. Adding a player to a new destination in the advancement preview replaces that player’s previous destination; reverting an upstream stage clears all downstream advancement records as well.
 
 Run `npm run verify:s4` for type checks, lint, all tests, production build, size budgets and browser checks. The simulated 166-match replay includes backup recovery. Set `BROWSER_PATH` if Chrome or Edge is not detected.
 
