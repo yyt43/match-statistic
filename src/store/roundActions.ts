@@ -5,6 +5,7 @@ import {
   createEliminationFirstRoundMatches,
   createEliminationNextRoundMatches,
 } from '../utils/elimination';
+import { isGraphBracketType } from '../utils/graphBracketSetup';
 
 export function startTournamentForGroup(
   competition: TournamentCompetition,
@@ -37,7 +38,7 @@ export function startAllGroupsInCompetition(
   }
   if (groupsToStart.some(group =>
     (group.pairingType === 'single_elimination' && !group.eliminationBracket?.lockedAt)
-    || (group.pairingType === 'double_elimination' && !group.graphSlotsLockedAt)
+    || (isGraphBracketType(group.pairingType) && !group.graphSlotsLockedAt)
   )) {
     return competition;
   }

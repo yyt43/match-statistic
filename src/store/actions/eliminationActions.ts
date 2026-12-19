@@ -13,6 +13,7 @@ import {
   assignGraphBracketSlot,
   createOrderedGraphSlots,
   createRandomGraphSlots,
+  isGraphBracketType,
   swapGraphBracketSlots,
   validateGraphBracketSlots,
 } from '../../utils/graphBracketSetup';
@@ -42,7 +43,7 @@ function getBracketErrorMessage(message: string): StageLockMessage {
 function isBracketGroup(group: TournamentGroup | undefined): group is TournamentGroup {
   return !!group
     && group.status === 'setup'
-    && (group.pairingType === 'single_elimination' || group.pairingType === 'double_elimination');
+    && (group.pairingType === 'single_elimination' || isGraphBracketType(group.pairingType));
 }
 
 function createPreparedBracketGroup(group: TournamentGroup): TournamentGroup | null {
@@ -70,8 +71,8 @@ function validatePreparedGroup(group: TournamentGroup): string | null {
     if (!group.eliminationBracket) return 'Preparation failed.';
     return validateEliminationBracket(group.eliminationBracket, group.players);
   }
-  if (group.pairingType === 'double_elimination') {
-    if (!group.graph) return 'Double-elimination graph is missing.';
+  if (isGraphBracketType(group.pairingType)) {
+    if (!group.graph) return 'Elimination graph is missing.';
     const graphError = validateGraph(group.graph).join('; ');
     return graphError || validateGraphBracketSlots(group);
   }
@@ -131,7 +132,7 @@ export function createEliminationActions(
     const group = competition.groups[idx];
     if (!isBracketGroup(group)) return;
     if (group.pairingType === 'single_elimination' && group.eliminationBracket?.lockedAt) return;
-    if (group.pairingType === 'double_elimination' && group.graphSlotsLockedAt) return;
+    if (isGraphBracketType(group.pairingType) && group.graphSlotsLockedAt) return;
     const updated = updateGroupAtIndex(competition, idx, current => (
       current.pairingType === 'single_elimination'
         ? { ...current, eliminationBracket: createOrderedEliminationBracket(current.players) }
@@ -146,7 +147,7 @@ export function createEliminationActions(
     const group = competition.groups[idx];
     if (!isBracketGroup(group)) return;
     if (group.pairingType === 'single_elimination' && group.eliminationBracket?.lockedAt) return;
-    if (group.pairingType === 'double_elimination' && group.graphSlotsLockedAt) return;
+    if (isGraphBracketType(group.pairingType) && group.graphSlotsLockedAt) return;
     const updated = updateGroupAtIndex(competition, idx, current => (
       current.pairingType === 'single_elimination'
         ? { ...current, eliminationBracket: createRandomEliminationBracket(current.players) }
@@ -171,7 +172,7 @@ export function createEliminationActions(
       set({ competition: updated }, { label: '交换单败签位' });
       return;
     }
-    if (group.graphSlotsLockedAt) return;
+    if (isGraphBracketType(group.pairingType) && group.graphSlotsLockedAt) return;
     const slots = group.graphSlots ?? createOrderedGraphSlots(group);
     const updated = updateGroupAtIndex(competition, idx, current => ({
       ...current,
@@ -197,7 +198,7 @@ export function createEliminationActions(
       set({ competition: updated }, { label: '指定单败签位' });
       return;
     }
-    if (group.graphSlotsLockedAt) return;
+    if (isGraphBracketType(group.pairingType) && group.graphSlotsLockedAt) return;
     const slots = group.graphSlots ?? createOrderedGraphSlots(group);
     const updated = updateGroupAtIndex(competition, idx, current => ({
       ...current,
@@ -219,19 +220,11 @@ export function createEliminationActions(
     if (!isBracketGroup(group)) return;
     const prepared = createPreparedBracketGroup(group);
     if (!prepared) return;
-    if (prepared.pairingType === 'double_elimination' && prepared.graphSlotsLockedAt) return;
-    if (prepared.pairingType === 'double_elimination') {
-      const error = validatePreparedGroup(prepared);
-      if (error) {
-        set({ actionError: getBracketErrorMessage(error) });
-        return;
-      }
-    } else {
-      const error = validatePreparedGroup(prepared);
-      if (error) {
-        set({ actionError: getBracketErrorMessage(error) });
-        return;
-      }
+    if (isGraphBracketType(prepared.pairingType) && prepared.graphSlotsLockedAt) return;
+    const error = validatePreparedGroup(prepared);
+    if (error) {
+      set({ actionError: getBracketErrorMessage(error) });
+      return;
     }
 
     const lockedAt = new Date().toISOString();

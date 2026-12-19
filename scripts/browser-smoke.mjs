@@ -294,6 +294,7 @@ try {
 
   await runSetupPageSmoke(browser);
   await runDoubleEliminationSmoke(browser);
+  await runCustomBracketSmoke(browser);
 
   console.log('Browser smoke test passed: entry and multi-stage setup, desktop and tablet layouts, 320px and 390px touch navigation, roster import, start event, scoring, JSON/Excel/PNG exports, persistence, tab lock, language switching.');
 } finally {
@@ -728,6 +729,42 @@ async function runDoubleEliminationSmoke(browser) {
       throw new Error(`Double-elimination bracket PNG has ${exportClipped} clipped match cards.`);
     }
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  } finally {
+    await context.close();
+  }
+}
+
+async function runCustomBracketSmoke(browser) {
+  const context = await browser.newContext({ viewport: desktopViewport });
+  try {
+    const page = await context.newPage();
+    await preparePage(page);
+    await openSetup(page);
+    await importRosterProfiles(page);
+
+    const format = workspacePanel(page, 'format');
+    await format.getByRole('button', { name: 'Custom bracket', exact: true }).click();
+    await format.getByRole('button', { name: 'Use double-elimination template', exact: true }).click();
+    await format.getByRole('button', { name: 'Apply to this group', exact: true }).click();
+    await workspacePanel(page, 'data').getByRole('button', { name: 'Start all groups', exact: true }).click();
+    const startDialog = page.getByRole('dialog').filter({ hasText: 'Confirm tournament information' });
+    await startDialog.getByRole('button', { name: 'Confirm and start', exact: true }).click();
+
+    const bracketDialog = page.getByRole('dialog').filter({ hasText: 'Set custom bracket' });
+    await bracketDialog.locator('[data-testid="graph-bracket-tree"]').waitFor();
+    const slotButtons = bracketDialog.locator('[data-graph-slot]');
+    const slotsBefore = await slotButtons.evaluateAll(buttons => buttons.map(button => button.textContent?.trim()));
+    await slotButtons.nth(0).click();
+    await slotButtons.nth(1).click();
+    const slotsAfter = await slotButtons.evaluateAll(buttons => buttons.map(button => button.textContent?.trim()));
+    if (JSON.stringify(slotsBefore) === JSON.stringify(slotsAfter)) {
+      throw new Error('Custom-bracket slot swap did not change the opening slots.');
+    }
+    await bracketDialog.getByRole('button', { name: 'Confirm and start', exact: true }).click();
+    const matches = workspacePanel(page, 'matches');
+    await matches.getByRole('button', { name: 'Bracket', exact: true }).click();
+    await matches.locator('[data-testid="graph-bracket-tree"]').waitFor();
+    await matches.locator('[data-graph-node="G1"]').waitFor();
   } finally {
     await context.close();
   }
