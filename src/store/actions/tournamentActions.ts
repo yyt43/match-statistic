@@ -4,6 +4,7 @@ import { validateRoster } from '../../utils/playerProfiles';
 import { PairingBlockedError } from '../../utils/swissPairing';
 import { getUnconfirmedUpstreamStageIds } from '../../utils/advancement';
 import { getCurrentStageGroupIndices } from '../../utils/multiStage';
+import { isGraphBracketType } from '../../utils/graphBracketSetup';
 import type { StageLockMessage } from '../../utils/advancement';
 import type { CompetitionState } from '../useTournamentStore';
 
@@ -38,7 +39,7 @@ export function createTournamentActions(
     const currentGroup = competition.groups[idx];
     if (
       (currentGroup?.pairingType === 'single_elimination' && !currentGroup.eliminationBracket?.lockedAt)
-      || (currentGroup?.pairingType === 'double_elimination' && !currentGroup.graphSlotsLockedAt)
+      || (currentGroup && isGraphBracketType(currentGroup.pairingType) && !currentGroup.graphSlotsLockedAt)
     ) return;
     let updated = startTournamentForGroup(competition, idx, totalRounds);
     updated = {
@@ -76,7 +77,7 @@ export function createTournamentActions(
         && group.players.length >= 2
         && (
           (group.pairingType === 'single_elimination' && !group.eliminationBracket?.lockedAt)
-          || (group.pairingType === 'double_elimination' && !group.graphSlotsLockedAt)
+          || (isGraphBracketType(group.pairingType) && !group.graphSlotsLockedAt)
         );
     });
     if (hasUnconfirmedEliminationGroup) return;
@@ -95,7 +96,7 @@ export function createTournamentActions(
       if (!g) continue;
       if (
         (g.pairingType === 'single_elimination' && !g.eliminationBracket?.lockedAt)
-        || (g.pairingType === 'double_elimination' && !g.graphSlotsLockedAt)
+        || (isGraphBracketType(g.pairingType) && !g.graphSlotsLockedAt)
       ) continue;
       if (g.status === 'in_progress' && g.currentRound === 0) {
         try {

@@ -7,7 +7,7 @@ import { EliminationBracketTree } from './EliminationBracketTree';
 import { GraphBracketTree } from './GraphBracketTree';
 import { pairPlayersFromBracket, validateEliminationBracket } from '../../utils/elimination';
 import { validateGraph } from '../../utils/matchGraph';
-import { validateGraphBracketSlots } from '../../utils/graphBracketSetup';
+import { isGraphBracketType, validateGraphBracketSlots } from '../../utils/graphBracketSetup';
 import { getPlayerDisplayName, validateRoster } from '../../utils/playerProfiles';
 import { useLanguagePreference } from '../../i18n/context';
 
@@ -25,7 +25,7 @@ type EditMode = 'swap' | 'assign';
 function isBracketGroup(group: TournamentGroup | undefined): group is TournamentGroup {
   return !!group
     && group.status === 'setup'
-    && (group.pairingType === 'single_elimination' || group.pairingType === 'double_elimination');
+    && (group.pairingType === 'single_elimination' || isGraphBracketType(group.pairingType));
 }
 
 export function EliminationBracketConfirmModal({
@@ -61,6 +61,7 @@ export function EliminationBracketConfirmModal({
   const group: TournamentGroup | undefined = competition.groups[activeGroupIndex];
   const isDouble = group?.pairingType === 'double_elimination';
   const isSingle = group?.pairingType === 'single_elimination';
+  const isGraph = group ? isGraphBracketType(group.pairingType) : false;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -73,12 +74,12 @@ export function EliminationBracketConfirmModal({
 
   useEffect(() => {
     if (!isOpen || !group || !isBracketGroup(group)) return;
-    if (isDouble && !group.graphSlots) {
+    if (isGraph && !group.graphSlots) {
       prepareStartBracket(activeGroupIndex);
     } else if (isSingle && !group.eliminationBracket) {
       prepareStartBracket(activeGroupIndex);
     }
-  }, [activeGroupIndex, group, isDouble, isSingle, isOpen, prepareStartBracket]);
+  }, [activeGroupIndex, group, isDouble, isGraph, isSingle, isOpen, prepareStartBracket]);
 
   const rosterValidation = useMemo(() => validateRoster(competition), [competition]);
   const bracket = group?.eliminationBracket;
@@ -94,10 +95,10 @@ export function EliminationBracketConfirmModal({
     : null;
   const bracketError = isSingle && bracket && group
     ? validateEliminationBracket(bracket, group.players)
-    : isDouble && group?.graph
+    : isGraph && group?.graph
       ? validateGraph(group.graph).join('; ') || validateGraphBracketSlots(group)
       : null;
-  const slotCount = isDouble ? group?.graph?.size ?? 0 : bracket?.size ?? 0;
+  const slotCount = isGraph ? group?.graph?.size ?? 0 : bracket?.size ?? 0;
   const canConfirm = rosterValidation.valid && !bracketError && slotCount > 0;
 
   if (!isOpen || !group) return null;
@@ -150,8 +151,10 @@ export function EliminationBracketConfirmModal({
 
   const heading = title ?? (isDouble
     ? (isEnglish ? 'Set double-elimination bracket' : '设置双败淘汰签表')
-    : (isEnglish ? 'Set elimination bracket' : '设置淘汰赛签表'));
-  const description = isDouble
+    : group?.pairingType === 'custom'
+      ? (isEnglish ? 'Set custom bracket' : '设置自定义签表')
+      : (isEnglish ? 'Set elimination bracket' : '设置淘汰赛签表'));
+  const description = isGraph
     ? (isEnglish
       ? 'Roster order is the default. Redraw, swap slots, or assign a player/bye; routes stay fixed, and slots lock when play starts.'
       : '默认按名单顺序排列，可随机重抽、交换签位或指定选手/轮空；胜负路线保持固定，确认开赛后签位锁定。')
@@ -291,7 +294,7 @@ export function EliminationBracketConfirmModal({
                 </li>
               ))}
             </ul>
-          ) : isDouble ? (
+          ) : isGraph ? (
             <GraphBracketTree
               group={group}
               isEnglish={isEnglish}
@@ -323,7 +326,7 @@ export function EliminationBracketConfirmModal({
           )}
           <div className="flex items-center justify-between gap-3">
             <span className="text-[10px] text-slate-500">
-              {isDouble
+              {isGraph
                 ? (isEnglish
                   ? 'Entry slots can be arranged here; upper/lower routes and grand-final rules follow the format settings.'
                   : '这里只设置首轮入口签位；胜败组路线和总决赛规则由赛制设置决定。')

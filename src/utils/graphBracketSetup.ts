@@ -1,4 +1,8 @@
-import type { MatchGraph, TournamentGroup } from '../types';
+import type { MatchGraph, PairingType, TournamentGroup } from '../types';
+
+export function isGraphBracketType(pairingType: PairingType): boolean {
+  return pairingType === 'double_elimination' || pairingType === 'custom';
+}
 
 function entryPairs(graph: MatchGraph): Array<[number, number]> {
   const pairs: Array<[number, number]> = [];

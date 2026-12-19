@@ -24,6 +24,7 @@ import {
   graphSizeForPlayers,
   validateGraph,
 } from '../../utils/matchGraph';
+import { isGraphBracketType } from '../../utils/graphBracketSetup';
 import { validateRoster } from '../../utils/playerProfiles';
 import {
   getDefaultTiebreakRules,
@@ -349,7 +350,7 @@ export function ControlPanel({
     .filter(({ group, index }) =>
       startScopeGroups.some(item => item.id === group.id)
       && index >= 0
-      && (group.pairingType === 'single_elimination' || group.pairingType === 'double_elimination')
+      && (group.pairingType === 'single_elimination' || isGraphBracketType(group.pairingType))
       && group.status === 'setup'
       && group.players.length >= 2
     )
@@ -1269,7 +1270,9 @@ export function ControlPanel({
           ? (isEnglish ? 'Set elimination brackets' : '设置淘汰赛签表')
           : bracketConfirmIndices?.some(index => competition.groups[index]?.pairingType === 'double_elimination')
             ? (isEnglish ? 'Set double-elimination bracket' : '设置双败淘汰签表')
-            : (isEnglish ? 'Set elimination bracket' : '设置淘汰赛签表')}
+            : bracketConfirmIndices?.some(index => competition.groups[index]?.pairingType === 'custom')
+              ? (isEnglish ? 'Set custom bracket' : '设置自定义签表')
+              : (isEnglish ? 'Set elimination bracket' : '设置淘汰赛签表')}
         confirmLabel={bracketConfirmIndices && bracketConfirmIndices.length > 1
           ? (isEnglish ? 'Confirm all and start' : '确认全部并开始')
           : (isEnglish ? 'Confirm and start' : '确认并开始')}

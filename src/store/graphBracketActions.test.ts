@@ -2,8 +2,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useTournamentStore } from './useTournamentStore';
 import { createStandardDoubleGraph, getGraphRoundGameTypes } from '../utils/matchGraph';
 
-function initializeDoubleGroup() {
-  useTournamentStore.getState().initCompetition('双败签位回归', 1, 4, 3, 'bo3', 'double_elimination');
+function initializeGraphGroup(pairingType: 'double_elimination' | 'custom') {
+  useTournamentStore.getState().initCompetition(
+    pairingType === 'custom' ? '自定义签位回归' : '双败签位回归',
+    1,
+    4,
+    3,
+    'bo3',
+    pairingType,
+  );
   const competition = useTournamentStore.getState().competition;
   const graph = createStandardDoubleGraph(4, 'bo3');
   useTournamentStore.setState({
@@ -21,8 +28,11 @@ function initializeDoubleGroup() {
   });
 }
 
-describe('double-elimination bracket setup', () => {
-  beforeEach(initializeDoubleGroup);
+describe.each([
+  ['double-elimination', 'double_elimination'],
+  ['custom', 'custom'],
+] as const)('%s bracket setup', (_label, pairingType) => {
+  beforeEach(() => initializeGraphGroup(pairingType));
 
   it('requires confirmation, locks slots on start, and blocks later edits', () => {
     useTournamentStore.getState().prepareStartBracket(0);
