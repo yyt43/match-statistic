@@ -148,9 +148,6 @@ export function createImportActions(
         if (matchIndex < 0) continue;
         const match = group.matches[matchIndex];
         if (match.isBye) continue;
-        if (group.eliminationBracket && match.bracketNodeId && candidate.result === 'draw') {
-          continue;
-        }
         const sameResult = match.result === candidate.result
           && match.player1Games === candidate.player1Games
           && match.player2Games === candidate.player2Games;
@@ -346,9 +343,6 @@ export function createImportActions(
       const lockedMessage = getStageResultLockMessage(competition, targetGroup.stageId);
       if (lockedMessage) {
         set({ actionError: lockedMessage });
-        return false;
-      }
-      if (targetGroup.eliminationBracket && previous.bracketNodeId && result === 'draw') {
         return false;
       }
       if (hasPlayedMatchesAfter(targetGroup, targetRound)) {

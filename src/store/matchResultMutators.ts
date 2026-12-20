@@ -1,4 +1,5 @@
-import type { GameType, Match, MatchResult, Player } from '../types';
+import { getRankedPlayers, calculateAllWinRates, getRoundGameType } from '../utils/swissPairing';
+import type { GameType, Match, MatchResult, Player, TournamentGroup } from '../types';
 import { normalizeResultScore } from '../utils/matchResult';
 
 export function revertMatchResult(
@@ -45,7 +46,7 @@ export function revertMatchResult(
 
   if (res === 'player1') {
     p1.points -= 1; p1.wins -= 1;
-    if (!wasPreDrop) p2.losses -= 1;
+    if (!wasPreDrop || isSingleElimination) p2.losses -= 1;
     if (!wasPreDrop) {
       p1.playedAgainst = p1.playedAgainst.filter(id => id !== p2Id);
       p2.playedAgainst = p2.playedAgainst.filter(id => id !== p1Id);
@@ -55,7 +56,7 @@ export function revertMatchResult(
     if (isSingleElimination) p2.eliminated = false;
   } else if (res === 'player2') {
     p2.points -= 1; p2.wins -= 1;
-    if (!wasPreDrop) p1.losses -= 1;
+    if (!wasPreDrop || isSingleElimination) p1.losses -= 1;
     if (!wasPreDrop) {
       p1.playedAgainst = p1.playedAgainst.filter(id => id !== p2Id);
       p2.playedAgainst = p2.playedAgainst.filter(id => id !== p1Id);
@@ -75,7 +76,7 @@ export function revertMatchResult(
     }
   }
 
-  if (!wasPreDrop && match.player1Games !== undefined && match.player2Games !== undefined) {
+  if ((!wasPreDrop || isSingleElimination) && match.player1Games !== undefined && match.player2Games !== undefined) {
     if (res === 'draw') {
       const lossGames = Math.max(match.player1Games, match.player2Games);
       p1.totalGames -= lossGames;
@@ -136,7 +137,7 @@ export function applyMatchResultToMap(
 
   if (res === 'player1') {
     p1.points += 1; p1.wins += 1;
-    if (!isPreDrop) p2.losses += 1;
+    if (!isPreDrop || isSingleElimination) p2.losses += 1;
     if (!isPreDrop) {
       p1.playedAgainst.push(p2Id);
       p2.playedAgainst.push(p1Id);
@@ -146,7 +147,7 @@ export function applyMatchResultToMap(
     if (isSingleElimination) p2.eliminated = true;
   } else if (res === 'player2') {
     p2.points += 1; p2.wins += 1;
-    if (!isPreDrop) p1.losses += 1;
+    if (!isPreDrop || isSingleElimination) p1.losses += 1;
     if (!isPreDrop) {
       p1.playedAgainst.push(p2Id);
       p2.playedAgainst.push(p1Id);
@@ -170,7 +171,7 @@ export function applyMatchResultToMap(
   const normalizedPlayer1Games = normalizedScore.player1Games;
   const normalizedPlayer2Games = normalizedScore.player2Games;
 
-  if (!isPreDrop && normalizedPlayer1Games !== undefined && normalizedPlayer2Games !== undefined) {
+  if ((!isPreDrop || isSingleElimination) && normalizedPlayer1Games !== undefined && normalizedPlayer2Games !== undefined) {
     if (res === 'draw') {
       const lossGames = Math.max(normalizedPlayer1Games, normalizedPlayer2Games);
       p1.totalGames += lossGames;
@@ -182,4 +183,22 @@ export function applyMatchResultToMap(
       p2.wonGames += normalizedPlayer2Games;
     }
   }
+}
+
+// Rebuilding fixed slots can add or remove automatic byes several rounds ahead.
+export function singleBracketPlayers(group: TournamentGroup, matches: Match[]): Player[] {
+  const players = new Map<string, Player>();
+  for (const p of group.players) {
+    const after = p.withdrawnAfterNode && matches.some(m => m.bracketNodeId === p.withdrawnAfterNode
+      && m.result !== 'pending' && (m.player1Id === p.id || m.player2Id === p.id)) ? p.withdrawnAfterNode : undefined;
+    players.set(p.id, { ...p, points: 0, wins: 0, losses: 0, playedAgainst: [], wonGames: 0,
+      totalGames: 0, eliminated: false, dropped: !!after, withdrawnAfterNode: after });
+  }
+  for (const match of matches) {
+    if (match.result === 'pending') continue;
+    applyMatchResultToMap(players, match, match.result, !!match.preDrop, true,
+      match.player1Games, match.player2Games, getRoundGameType(group, match.round));
+  }
+  return getRankedPlayers(calculateAllWinRates([...players.values()], matches, group.gameType),
+    group.gameType, group.pairingType, group.tiebreakRules);
 }

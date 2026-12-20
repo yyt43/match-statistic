@@ -34,7 +34,7 @@ function generateId(): string {
 }
 
 /** Fisher-Yates 洗牌算法，保证无偏随机 */
-function shuffle<T>(arr: T[]): T[] {
+export function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -89,6 +89,7 @@ function sortPlayersByRank(
       if (result !== 0) return result;
     }
 
+    if (a.seedLot !== undefined && b.seedLot !== undefined) return a.seedLot - b.seedLot;
     return a.name.localeCompare(b.name);
   });
 }

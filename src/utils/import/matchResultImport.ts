@@ -1,3 +1,4 @@
+import { matchNumber } from '../matchResult';
 import type {
   Match,
   MatchResult,
@@ -411,18 +412,20 @@ export function generateRoundAnnouncement(
   const group = competition.groups[groupIndex];
   if (!group) return '';
   const players = new Map(group.players.map(player => [player.id, player]));
-  const matches = group.matches
-    .filter(match => match.round === round && match.result !== 'pending' && !match.isPlayoff)
-    .sort((a, b) => a.id.localeCompare(b.id));
-  const lines = matches.map(match => {
+  const matches = group.matches.filter(match => match.round === round && !match.isPlayoff);
+  const lines = matches.flatMap((match, index) => {
+    if (match.result === 'pending') return [];
+    const number = matchNumber(group, match, index);
+    const prefix = typeof number === 'string' ? number + ' ' : '';
+    const note = match.preDrop ? '（弃赛）' : match.result === 'draw' ? '（双负）' : '';
     const p1 = players.get(match.player1Id);
     const p2 = players.get(match.player2Id);
     const left = p1?.participantCode ?? p1?.name ?? match.player1Id;
     const right = p2?.participantCode ?? p2?.name ?? match.player2Id;
-    return `${left} ${match.player1Games ?? 0}-${match.player2Games ?? 0} ${right}`;
+    return prefix + left + ' ' + (match.player1Games ?? 0) + '-' + (match.player2Games ?? 0) + ' ' + right + note;
   });
   return [
-    `【诗意杯S2 ${group.name} 第${round}轮新增结果】`,
+    `【${competition.name} ${group.name} 第${round}轮新增结果】`,
     '',
     ...lines,
     '',

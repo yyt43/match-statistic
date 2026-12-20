@@ -1,3 +1,5 @@
+import { s4Qualification, knockoutState } from '../../utils/s4Qualification';
+import { findAdvancementRecord } from '../../utils/advancement';
 import { useMemo, useState } from 'react';
 import { useCurrentGroup, useTournamentStore } from '../../store/useTournamentStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -9,6 +11,11 @@ import { formatText } from '../../i18n/data';
 
 export function PlayoffPanel() {
   const group = useCurrentGroup();
+  const event = useTournamentStore(s => s.competition);
+  const drawSeedLots = useTournamentStore(s => s.drawSeedLots);
+  const locked = !!group.stageId && !!findAdvancementRecord(event, group.stageId);
+  const s4 = event.workflow === 'poetry_cup_s4' && group.stageId === 's4-swiss';
+  const cut = s4 ? s4Qualification(group).pending : undefined;
   const { language, t } = useLanguagePreference();
   const { generatePlayoff, resetPlayoffs, setViewRound } = useTournamentStore(useShallow(state => ({
     generatePlayoff: state.generatePlayoff,
@@ -32,12 +39,13 @@ export function PlayoffPanel() {
   const brackets = group.playoffBrackets ?? [];
   const hasMatches = group.matches.some(match => match.isPlayoff);
   const legacy = hasMatches && brackets.length === 0;
-  const ready = brackets.some(bracket =>
-    bracket.format !== 'two'
+  const ready = s4 ? !!cut && (!cut.bracket || knockoutState(cut.bracket, group.matches).pairs.length > 0)
+    : brackets.some(bracket =>
+    !getPlayoffOrder(bracket, group.matches) && bracket.format !== 'two'
     && !group.matches.some(match => match.playoffBracketId === bracket.id && match.playoffStage === 2)
     && group.matches
       .filter(match => match.playoffBracketId === bracket.id && match.playoffStage === 1)
-      .every(match => match.result === 'player1' || match.result === 'player2')
+      .every(match => match.result !== 'pending')
   );
   const defaultFormat = (id: string): 'three_one' | 'three_two' =>
     ranked.findIndex(player => player.id === id) === 2 ? 'three_two' : 'three_one';
@@ -70,9 +78,20 @@ export function PlayoffPanel() {
       <p className="text-sm font-semibold text-amber-300">
         {t.playoffManagement} · {group.gameType.toUpperCase()}
       </p>
-      <p className="text-xs text-slate-400">{t.playoffDescription}</p>
+      {s4 ? (
+        <div className="space-y-2 text-xs text-slate-300">
+          {cut ? <p>{cut.cut === 'direct' ? (language === 'en' ? 'Direct' : '直通') : (language === 'en' ? 'Breakout' : '突围')}
+            {language === 'en' ? ' qualifier · places: ' : '资格加赛 · 名额：'}{cut.places} · {cut.players.map(p => p.name).join(nameSeparator)}</p>
+            : <p>{language === 'en' ? 'No outstanding qualification playoff.' : '当前没有待决的资格加赛。'}</p>}
+          {!hasMatches && ties.length > 0 && !locked && (
+            <button className="rounded bg-slate-700 px-3 py-2" onClick={drawSeedLots}>
+              {language === 'en' ? 'Draw tied seeds' : '同分签位抽签'}{group.players.some(p => p.seedLot !== undefined) ? ' ✓' : ''}
+            </button>
+          )}
+        </div>
+      ) : <p className="text-xs text-slate-400">{t.playoffDescription}</p>}
 
-      {!hasMatches && ties.map(tie => {
+      {!s4 && !hasMatches && ties.map(tie => {
         const start = ranked.findIndex(player => player.id === tie[0].id) + 1;
         const end = start + tie.length - 1;
         return (
@@ -113,7 +132,7 @@ export function PlayoffPanel() {
         );
       })}
 
-      {!hasMatches && ties.length === 0 && (
+      {!s4 && !hasMatches && ties.length === 0 && (
         <p className="text-xs text-slate-400">{t.noPlayoffTies}</p>
       )}
 
@@ -128,7 +147,8 @@ export function PlayoffPanel() {
               {formatText(t.playoffBracketRanks, {
                 start: bracket.startRank,
                 end: bracket.startRank + bracket.playerIds.length - 1,
-                format: formatLabel(bracket.format),
+                format: bracket.format === 'knockout'
+                  ? (language === 'en' ? 'Places: ' : '晋级名额：') + bracket.places : formatLabel(bracket.format),
               })}
             </p>
             <p className="text-slate-400">{bracket.playerIds.map(name).join(nameSeparator)}</p>
@@ -140,7 +160,7 @@ export function PlayoffPanel() {
             {order ? (
               <p className="text-emerald-300">
                 {formatText(t.decidedOrder, {
-                  order: order.map((id, index) => formatText(t.rankPlacement, {
+                  order: order.length === 0 ? (language === 'en' ? 'Vacant' : '空签') : order.map((id, index) => formatText(t.rankPlacement, {
                     rank: bracket.startRank + index,
                     name: name(id),
                   })).join(orderSeparator),
@@ -148,7 +168,9 @@ export function PlayoffPanel() {
               </p>
             ) : (
               <p className="text-amber-300">
-                {stage2 ? t.secondStagePending : t.firstStageComplete}
+                {bracket.format === 'knockout'
+                  ? (language === 'en' ? 'Qualification in progress' : '资格加赛进行中')
+                  : stage2 ? t.secondStagePending : t.firstStageComplete}
               </p>
             )}
           </div>
@@ -161,7 +183,7 @@ export function PlayoffPanel() {
       <div className="flex flex-wrap gap-2">
         {!legacy && (
           <button
-            disabled={hasMatches ? !ready : ties.length === 0}
+            disabled={locked || (s4 || hasMatches ? !ready : ties.length === 0)}
             onClick={advance}
             className="px-3 py-2 text-xs rounded bg-amber-500/20 text-amber-200 disabled:opacity-40"
           >
@@ -174,7 +196,7 @@ export function PlayoffPanel() {
           </button>
         )}
         {hasMatches && (
-          <button onClick={() => setResetOpen(true)} className="px-3 py-2 text-xs rounded text-rose-300 border border-rose-500/30">
+          <button disabled={locked} onClick={() => setResetOpen(true)} className="px-3 py-2 text-xs rounded text-rose-300 border border-rose-500/30">
             {t.clearPlayoff}
           </button>
         )}

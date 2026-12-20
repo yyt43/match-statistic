@@ -245,7 +245,10 @@ export function reconcileCompetitionRounds(
     if (group.matches.length === 0) return group;
     const highestRound = group.matches.reduce((max, match) => Math.max(max, match.round), 0);
     const totalRounds = Math.max(1, group.totalRounds || highestRound);
-    const targetRound = Math.min(highestRound, totalRounds);
+    const firstOpen = group.eliminationBracket
+      ? group.matches.reduce((min, m) => m.result === 'pending' ? Math.min(min, m.round) : min, totalRounds)
+      : totalRounds;
+    const targetRound = Math.min(highestRound, firstOpen);
     if (targetRound <= group.currentRound) return group;
     changed = true;
     return { ...group, currentRound: targetRound };

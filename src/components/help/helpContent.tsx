@@ -164,7 +164,7 @@ export const HELP_CONTENT_ZH: HelpCopy = {
     {
       id: 'record-results',
       title: '录入赛果',
-      items: ['点击待进行的比赛卡片。', '选择胜负、比分、双负或赛前弃赛。', '瑞士轮和单败按轮推进；双败与自定义签表双方到位即可录分。'],
+      items: ['点击待进行的比赛卡片。', '选择胜负、比分、双负或赛前弃赛。', '单败、双败和自定义签表中，双负不产生胜者或败者；弃赛者不进入后续对阵，可在弃赛管理恢复。瑞士轮和单败按轮推进；双败与自定义签表双方到位即可录分。'],
     },
     {
       id: 'manage-progress',
@@ -220,10 +220,10 @@ export const HELP_CONTENT_ZH: HelpCopy = {
       title: '案例三：诗意杯 S4（瑞士轮 → 突围 → 双败）',
       summary: '双败可全员从胜者组开打，也可像 S4 一样，胜败组各从 8 人开始。',
       steps: [
-        '在多阶段赛事选择诗意杯 S4。导入 A、B 两组各 32 人，打四轮 BO3。每组前两名直通胜者组，其余三胜者每组最多八人进入突围，不足不补两胜者。',
-        '同战绩跨资格线时先核对资格加赛，不能仅凭小分淘汰。确认晋级前核对名单与签位；在预览中添加选手会替换其原有去向，并须填写人工调整原因。回退上游时会同时清空所有下游晋级记录。',
+        '在多阶段赛事选择诗意杯 S4。导入 A、B 两组各 32 人，打四轮 BO3。每组前两名直通胜者组，其余至少三胜者每组最多八人进入突围，不足不补两胜者。',
+        '直通线胜场及三项小分全同时加赛。突围候选超过八人时，第八名及以后和跨线完全同分者一同加赛。确认晋级前核对名单与签位；在预览中添加选手会替换其原有去向，并须填写人工调整原因。回退上游时会同时清空所有下游晋级记录。',
         '突围 BO3 首轮跨组，次轮胜者对胜者、败者对败者。2–0 进胜者组，1–1 进败者组，0–2 淘汰。',
-        'G5 可先于 G1 开打。G9 等待 G1 败者和 G5 胜者。待晋级不等于轮空：轮空只产生胜者，双空签继续传空。',
+        '新建赛事按手册 V1.1，G9 等待 G5 败者和 G1 胜者。待晋级不等于轮空：轮空只产生胜者，双空签继续传空。',
         'G1–G8 为 BO3，G9–G21 为 BO5，G22 单场 BO7，无优势、不重置。裁判处理牌组、禁用和游戏内双负，只报最终比分。',
         '标准双败保留固定场次去向，只设置总决赛方式。需要改连线时选「自定义签表」，从空白或双败模板开始编辑。自定义图也可给胜者组冠军起始比分优势，或在败者组冠军赢下首场总决赛时重置。改判前核对受影响场次；最终名次按签表确定，不按累计胜率重排。',
       ],
@@ -417,11 +417,11 @@ export const HELP_CONTENT_EN: HelpCopy = {
       title: 'Example 3: Poetry Cup S4 (Swiss → breakout → double elimination)',
       summary: 'Start everyone in the upper bracket or, as in S4, start eight players in each bracket.',
       steps: [
-        'Select Poetry Cup S4 in multi-stage setup. Import groups A and B with 32 players each for four BO3 Swiss rounds. The top two per group go straight to the upper bracket. Take up to eight remaining three-win players per group for breakout. Do not fill vacancies with two-win players.',
-        'If equal records straddle a qualification cutoff, review the playoff instead of eliminating players on tiebreak stats. Check slots before confirming advancement; adding a player in the preview replaces that player’s previous destination and requires a reason for the manual change. Reverting an upstream stage also clears all downstream advancement records.',
+        'Select Poetry Cup S4 in multi-stage setup. Import groups A and B with 32 players each for four BO3 Swiss rounds. The top two per group go straight to the upper bracket. Take up to eight remaining players with at least three wins per group for breakout. Do not fill vacancies with two-win players.',
+        'Play off exact ties on wins and all three tiebreakers at the direct cut. For more than eight breakout candidates, include eighth place onward and anyone tied across the cut. Check slots before confirming advancement; adding a player in the preview replaces that player’s previous destination and requires a reason for the manual change. Reverting an upstream stage also clears all downstream advancement records.',
         'The BO3 breakout starts across groups, then pairs winners against winners and losers against losers. A 2–0 record leads to the upper bracket, 1–1 to the lower bracket, and 0–2 to elimination.',
-        'G5 can precede G1. G9 needs the loser of G1 and the winner of G5. Pending is not a bye. A bye produces no loser; two empty slots pass no player onward.',
-        'G1–G8 are BO3, G9–G21 are BO5, and G22 is one BO7 without an advantage or reset. Referees handle decks, bans, and in-game double losses. Enter only the final match score.',
+        'In new events under V1.1, G9 needs the loser of G5 and the winner of G1. Pending is not a bye. A bye produces no loser; two empty slots pass no player onward.',
+        'A double loss leaves both routes empty. Forfeiting players leave the bracket and can be reinstated in withdrawal management. G1–G8 are BO3, G9–G21 are BO5, and G22 is one BO7 without an advantage or reset. Referees handle decks, bans, and in-game double losses. Enter only the final match score.',
         'Standard double elimination keeps its match routes fixed and only exposes grand-final rules. Choose a custom bracket to change connections, starting blank or from the double-elimination template. Custom graphs can also give the upper finalist a score advantage or reset if the lower finalist wins the first final. Review affected matches before reversing a result. Placements follow the bracket, not overall win rates.',
       ],
     },

@@ -1,6 +1,6 @@
 import type { GraphSource, Match, TournamentGroup } from '../../types';
 import { getPlayerDisplayName } from '../../utils/playerProfiles';
-import { resolveGraph } from '../../utils/matchGraph';
+import { resolveGraph, graphVacancies } from '../../utils/matchGraph';
 import {
   GRAPH_BRACKET_HEADER_HEIGHT,
   buildGraphBracketLayout,
@@ -46,6 +46,7 @@ export function GraphBracketTree({
   }
 
   const playerMap = new Map(displayGroup.players.map(player => [player.id, player]));
+  const vacant = graphVacancies(displayGroup);
   const matches = new Map(
     displayGroup.matches
       .filter(match => !!match.bracketNodeId)
@@ -275,6 +276,8 @@ export function GraphBracketTree({
                     <b className="font-mono text-gold-300">{node.id}</b>
                     {' · '}{sideLabels[node.side]} · {node.gameType.toUpperCase()}
                   </span>
+                  {vacant.has(node.id) && <span className="text-slate-400">{isEnglish ? 'Vacant' : '空签'}</span>}
+                  {match?.result === 'draw' && <span className="text-orange-300">{isEnglish ? 'Double loss' : '双负'}</span>}
                   {match?.isBye && <span className="shrink-0 text-amber-400">{isEnglish ? 'Bye' : '轮空'}</span>}
                   {match?.preDrop && <span className="shrink-0 text-rose-400">{isEnglish ? 'Forfeit' : '弃权'}</span>}
                 </div>

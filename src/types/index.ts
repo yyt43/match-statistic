@@ -89,6 +89,8 @@ export interface Player {
   playedAgainst: string[];
   previousRank?: number;
   dropped?: boolean;
+  /** Withdrawn after an already scored bracket node; its historical result stays intact. */
+  withdrawnAfterNode?: string;
   eliminated?: boolean;
   /** 累计向下匹配次数（与下一战绩组选手配对） */
   downMatchCount?: number;
@@ -101,6 +103,7 @@ export interface Player {
   /** 新版加赛的所属同分组；名次由完整赛程决定，不按累计胜场推断。 */
   playoffBracketId?: string;
   playoffRank?: number;
+  seedLot?: number;
   /** 优先向上匹配标记（向下匹配后获得，使用后清零） */
   hasUpPriority?: boolean;
 }
@@ -129,7 +132,7 @@ export interface Match {
   /** 加赛标记：true 表示该场为加赛（用于区分常规轮次与加赛） */
   isPlayoff?: boolean;
   playoffBracketId?: string;
-  playoffStage?: 1 | 2;
+  playoffStage?: number;
   playoffRole?: 'opening' | 'final' | 'placement';
   resultSource?: 'manual' | 'import' | 'referee_override';
   sourceSubmissionId?: string;
@@ -148,12 +151,14 @@ export interface Match {
   bracketNodeId?: string;
 }
 
-export type PlayoffFormat = 'two' | 'three_one' | 'three_two' | 'four';
+export type PlayoffFormat = 'two' | 'three_one' | 'three_two' | 'four' | 'knockout';
 export interface PlayoffBracket {
   id: string;
   playerIds: string[];
   startRank: number;
   format: PlayoffFormat;
+  cut?: 'direct' | 'breakout';
+  places?: number;
   waitingPlayerId?: string;
 }
 

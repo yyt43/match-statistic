@@ -5,7 +5,7 @@ const GAME_TYPES = new Set(['bo1', 'bo3', 'bo5', 'bo7']);
 const PAIRING_TYPES = new Set(['swiss', 'single_elimination', 'double_elimination', 'custom']);
 const STATUSES = new Set(['setup', 'in_progress', 'completed']);
 const RESULTS = new Set(['player1', 'player2', 'draw', 'pending']);
-const PLAYOFF_FORMATS = new Set(['two', 'three_one', 'three_two', 'four']);
+const PLAYOFF_FORMATS = new Set(['two', 'three_one', 'three_two', 'four', 'knockout']);
 const PLAYOFF_ROLES = new Set(['opening', 'final', 'placement']);
 const TIEBREAK_TEMPLATES = new Set(['standard_bo1', 'standard_multi', 'custom']);
 const TIEBREAK_RULES = new Set([
@@ -262,7 +262,9 @@ function validateGraphGroup(
     }
     seen.add(node.id);
     if (node.round !== match.round) errors.push(`${key}.round: inconsistent graph round`);
-    if (match.result === 'draw') errors.push(`${key}.result: graph match must have one winner`);
+    if (match.result === 'draw' && (match.player1Games !== 0 || match.player2Games !== 0)) {
+      errors.push(`${key}.result: double loss requires 0-0`);
+    }
   }
 }
 
@@ -462,11 +464,12 @@ function validatePlayer(value: unknown, path: string, errors: string[]): void {
   optionalIntegerRange(player, 'downMatchCount', `${path}.downMatchCount`, 0, Number.MAX_SAFE_INTEGER, errors);
   optionalIntegerRange(player, 'upMatchCount', `${path}.upMatchCount`, 0, Number.MAX_SAFE_INTEGER, errors);
   optionalIntegerRange(player, 'playoffWins', `${path}.playoffWins`, 0, Number.MAX_SAFE_INTEGER, errors);
+  optionalIntegerRange(player, 'seedLot', `${path}.seedLot`, 0, Number.MAX_SAFE_INTEGER, errors);
   optionalIntegerRange(player, 'playoffRank', `${path}.playoffRank`, 1, Number.MAX_SAFE_INTEGER, errors);
   for (const field of ['dropped', 'eliminated', 'hasDownPriority', 'hasUpPriority']) {
     optionalBoolean(player, field, `${path}.${field}`, errors);
   }
-  for (const field of ['playoffBracketId']) {
+  for (const field of ['playoffBracketId', 'withdrawnAfterNode']) {
     optionalString(player, field, `${path}.${field}`, errors);
   }
 }
@@ -522,9 +525,7 @@ function validateMatch(value: unknown, path: string, errors: string[]): void {
       errors
     );
   }
-  if (match.playoffStage !== undefined && match.playoffStage !== 1 && match.playoffStage !== 2) {
-    errors.push(`${path}.playoffStage: expected 1 or 2`);
-  }
+  optionalIntegerRange(match, 'playoffStage', `${path}.playoffStage`, 1, 256, errors);
   if (match.playoffRole !== undefined
     && (typeof match.playoffRole !== 'string' || !PLAYOFF_ROLES.has(match.playoffRole))) {
     errors.push(`${path}.playoffRole: invalid value`);
@@ -576,6 +577,10 @@ function validatePlayoffBracket(value: unknown, path: string, errors: string[]):
   requireString(bracket, 'id', `${path}.id`, errors);
   requireIntegerRange(bracket, 'startRank', `${path}.startRank`, 1, Number.MAX_SAFE_INTEGER, errors);
   requireEnum(bracket, 'format', PLAYOFF_FORMATS, `${path}.format`, errors);
+  if (bracket.cut !== undefined) requireEnum(bracket, 'cut', new Set(['direct', 'breakout']), `${path}.cut`, errors);
+  optionalIntegerRange(bracket, 'places', `${path}.places`, 1, 256, errors);
+  if (bracket.format === 'knockout' && (typeof bracket.places !== 'number' || !Array.isArray(bracket.playerIds)
+    || bracket.places >= bracket.playerIds.length)) errors.push(`${path}.places: invalid knockout target`);
   if (!Array.isArray(bracket.playerIds) || !bracket.playerIds.every(id => typeof id === 'string')) {
     errors.push(`${path}.playerIds: expected string array`);
   }

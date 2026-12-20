@@ -24,7 +24,7 @@ describe('Poetry Cup S4', () => {
       }).join('/')).join(' ');
     };
     expect(render(m)).toBe('A3/B10 A6/B7 A5/B8 A4/B9 B3/A10 B6/A7 B5/A8 B4/A9 M1+/M2+ M3+/M4+ M5+/M6+ M7+/M8+ M1-/M2- M3-/M4- M5-/M6- M7-/M8-');
-    expect(render(g)).toBe('A1/M12+ B2/M9+ B1/M10+ A2/M11+ M9-/M14+ M10-/M13+ M11-/M16+ M12-/M15+ G1-/G5+ G2-/G7+ G3-/G8+ G4-/G6+ G1+/G2+ G3+/G4+ G9+/G10+ G11+/G12+ G15+/G14- G16+/G13- G13+/G14+ G17+/G18+ G19-/G20+ G19+/G21+');
+    expect(render(g)).toBe('M9-/M14+ M11-/M16+ M12-/M15+ M10-/M13+ A1/M12+ B2/M9+ B1/M10+ A2/M11+ G5-/G1+ G6-/G2+ G7-/G3+ G8-/G4+ G9+/G10+ G11+/G12+ G5+/G6+ G7+/G8+ G13+/G16- G14+/G15- G17+/G18+ G15+/G16+ G20-/G19+ G20+/G21+');
     expect(g.graph!.nodes.map(n => n.gameType)).toEqual([...Array(8).fill('bo3'), ...Array(13).fill('bo5'), 'bo7']);
     expect(g.graph!.finalMode).toBe('single');
   });

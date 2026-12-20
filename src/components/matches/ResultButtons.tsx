@@ -6,7 +6,6 @@ interface ResultButtonsProps {
   gameType: GameType;
   isEnglish: boolean;
   playoff?: boolean;
-  noDraw?: boolean;
   shortcutFor?: (
     result: 'player1' | 'player2',
     player1Games: number,
@@ -24,56 +23,16 @@ export function ResultButtons({
   gameType,
   onResult,
   playoff,
-  noDraw,
   isEnglish,
   shortcutFor,
 }: ResultButtonsProps) {
   if (playoff) {
-    const target = gameType === 'bo7' ? 4 : gameType === 'bo5' ? 3 : gameType === 'bo3' ? 2 : 1;
-    return (
-      <div className="space-y-2">
-        <p className="text-xs text-amber-200">
-          {isEnglish
-            ? 'Playoff must determine a winner; scores are recorded only for the playoff and do not affect regular standings.'
-            : '加赛需决出胜者；比分仅记录加赛，不计入常规小分。'}
-        </p>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-2">
-            <ResultSideLabel isEnglish={isEnglish} side="left" />
-            {Array.from({ length: target }, (_, loss) => (
-              <button
-                key={loss}
-                className="w-full py-2 rounded bg-emerald-500/20 text-emerald-200"
-                onClick={() => onResult('player1', target, loss)}
-              >
-                <ResultButtonLabel
-                  label={isEnglish ? `Left ${target}-${loss}` : `左侧 ${target}-${loss}`}
-                  shortcut={shortcutFor?.('player1', target, loss)}
-                />
-              </button>
-            ))}
-          </div>
-          <div className="space-y-2">
-            <ResultSideLabel isEnglish={isEnglish} side="right" />
-            {Array.from({ length: target }, (_, loss) => (
-              <button
-                key={loss}
-                className="w-full py-2 rounded bg-emerald-500/20 text-emerald-200"
-                onClick={() => onResult('player2', loss, target)}
-              >
-                <ResultButtonLabel
-                  label={isEnglish ? `Right ${loss}-${target}` : `右侧 ${loss}-${target}`}
-                  shortcut={shortcutFor?.('player2', loss, target)}
-                />
-              </button>
-            ))}
-          </div>
-        </div>
-        <button className="text-xs text-rose-300" onClick={() => onResult('pending')}>
-          {isEnglish ? 'Reset playoff result' : '重置加赛结果'}
-        </button>
-      </div>
-    );
+    return <div className="space-y-2">
+      <p className="text-xs text-amber-200">{isEnglish
+        ? 'Playoff scores do not affect regular statistics. Both players exit on a double loss.'
+        : '加赛不计常规战绩与小分。双负时双方均不晋级。'}</p>
+      <ResultButtons gameType={gameType} isEnglish={isEnglish} onResult={onResult} shortcutFor={shortcutFor} />
+    </div>;
   }
 
   if (gameType === 'bo1') {
@@ -93,17 +52,15 @@ export function ResultButtons({
             />
           </button>
         </div>
-        {!noDraw && (
-          <button
-            onClick={() => {
-              const score = getDoubleLossScore();
-              onResult('draw', score.player1Games, score.player2Games);
-            }}
-            className="w-full py-2 rounded-lg text-sm font-medium bg-orange-500/20 text-orange-300 hover:bg-orange-500/30 transition-colors border border-orange-500/30"
-          >
-            {formatDoubleLoss(isEnglish)}
-          </button>
-        )}
+        <button
+          onClick={() => {
+            const score = getDoubleLossScore();
+            onResult('draw', score.player1Games, score.player2Games);
+          }}
+          className="w-full py-2 rounded-lg text-sm font-medium bg-orange-500/20 text-orange-300 hover:bg-orange-500/30 transition-colors border border-orange-500/30"
+        >
+          {formatDoubleLoss(isEnglish)}
+        </button>
         <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-700/40">
           <PreDropButton
             isEnglish={isEnglish}
@@ -176,17 +133,15 @@ export function ResultButtons({
           ))}
         </div>
       </div>
-      {!noDraw && (
-        <button
-          onClick={() => {
-            const score = getDoubleLossScore();
-            onResult('draw', score.player1Games, score.player2Games);
-          }}
-          className="w-full py-2 rounded-lg text-xs font-medium bg-orange-500/20 text-orange-300 hover:bg-orange-500/30 transition-colors border border-orange-500/30"
-        >
-          {formatDoubleLoss(isEnglish)}
-        </button>
-      )}
+      <button
+        onClick={() => {
+          const score = getDoubleLossScore();
+          onResult('draw', score.player1Games, score.player2Games);
+        }}
+        className="w-full py-2 rounded-lg text-xs font-medium bg-orange-500/20 text-orange-300 hover:bg-orange-500/30 transition-colors border border-orange-500/30"
+      >
+        {formatDoubleLoss(isEnglish)}
+      </button>
       <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-700/40">
         <PreDropButton
           isEnglish={isEnglish}

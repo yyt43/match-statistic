@@ -1,3 +1,4 @@
+import { singleBracketPlayers } from './matchResultMutators';
 import type { Match, MatchResult, Player, TournamentGroup } from '../types';
 import { calculateAllWinRates, getRankedPlayers, getRoundGameType, generatePairings } from '../utils/swissPairing';
 import { normalizeResultScore } from '../utils/matchResult';
@@ -245,6 +246,9 @@ export function applyMatchResultFast(
 }
 
 export function recalculateRanking(group: TournamentGroup): TournamentGroup {
+  if (group.pairingType === 'single_elimination' && group.eliminationBracket) {
+    return { ...group, players: singleBracketPlayers(group, group.matches) };
+  }
   const updatedPlayers = calculateAllWinRates(group.players, group.matches, group.gameType);
   const rankedPlayers = getRankedPlayers(
     updatedPlayers,

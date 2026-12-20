@@ -1,3 +1,4 @@
+import type { TournamentGroup } from '../types';
 import type { GameType, Match } from '../types';
 
 export function getWinningGames(gameType: GameType): number {
@@ -70,4 +71,11 @@ export function formatRecordedDoubleLoss(
 
 export function hasRecordedDoubleLossGames(match: Match): boolean {
   return match.result === 'draw' && getDoubleLossGames(match) !== 0;
+}
+
+export function matchNumber(group: TournamentGroup, match: Match, index: number): string | number {
+  if (group.graph && match.bracketNodeId) return match.bracketNodeId;
+  if (group.stageId !== 's4-swiss' || match.isPlayoff) return index + 1;
+  const prefix = group.name.replace(/组$/, '');
+  return prefix + match.round + '-' + String(index + 1).padStart(2, '0');
 }

@@ -1,3 +1,5 @@
+import { bracketWithdrawal } from '../bracketWithdrawal';
+import { findAdvancementRecord } from '../../utils/advancement';
 import type { CompetitionState } from '../useTournamentStore';
 import type { Player } from '../../types';
 import type { StoreGet, StoreSet } from './actionTypes';
@@ -408,20 +410,28 @@ export function createPlayerActions(
       return { assigned, unresolved };
     },
 
-    togglePlayerDropped: (playerId: string) => {
+    togglePlayerDropped: (playerId, confirmedGroup) => {
       const { competition } = get();
       const index = competition.currentGroupIndex;
       const group = competition.groups[index];
-      if (group.status !== 'in_progress') return;
+      if (get().isReadOnly || (group.stageId && findAdvancementRecord(competition, group.stageId))) return;
+      if (group.status !== 'in_progress' && !(group.graph && group.status === 'completed')) return;
       const groups = [...competition.groups];
       const player = group.players.find(item => item.id === playerId);
-      groups[index] = {
+      if (group.graph || group.eliminationBracket) {
+        const update = bracketWithdrawal(group, playerId);
+        if (!update || (update.impact.length && confirmedGroup !== group)) return;
+        groups[index] = update.next;
+      } else groups[index] = {
         ...group,
         players: group.players.map(player =>
           player.id === playerId ? { ...player, dropped: !player.dropped } : player
         ),
       };
       persist({ ...competition, groups }, player?.dropped ? '恢复选手' : '选手退赛');
+      if (group.eliminationBracket && groups[index].currentRound !== group.currentRound) {
+        set({ viewRound: groups[index].currentRound });
+      }
       if (player) {
         void logAudit(
           player.dropped ? 'player-restore' : 'player-drop',

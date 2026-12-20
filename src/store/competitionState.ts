@@ -47,6 +47,12 @@ export function getGroupTotalRounds(group: TournamentGroup): number {
 export function isFinalRoundScored(group: TournamentGroup): boolean {
   if (group.status !== 'in_progress') return false;
   const totalRounds = getGroupTotalRounds(group);
+  if (group.eliminationBracket && group.currentRound > 0 && group.currentRound < totalRounds) {
+    const current = group.matches.filter(m => m.round === group.currentRound);
+    return current.length > 0 && current.every(m => m.result === 'draw'
+      || (m.result !== 'pending' && group.players.some(p => p.withdrawnAfterNode === m.bracketNodeId
+        && p.id === (m.result === 'player1' ? m.player1Id : m.player2Id))));
+  }
   if (totalRounds <= 0 || group.currentRound < totalRounds) return false;
   return isRoundComplete(group, group.currentRound);
 }

@@ -1,7 +1,7 @@
 import { useCurrentGroup } from '../../store/useTournamentStore';
 import { useMemo, useState, useEffect } from 'react';
 import type { TournamentGroup } from '../../types';
-import { getEliminationPlacement, getEliminationTitleI18n, getEliminatedRound, getPlayerMatchHistory } from '../../utils/ranking';
+import { bracketPlacements, getEliminationPlacement, placementTitle, getEliminatedRound, getPlayerMatchHistory } from '../../utils/ranking';
 import { getRankedPlayers } from '../../utils/swissPairing';
 import { useLanguagePreference } from '../../i18n/context';
 import { formatText } from '../../i18n/data';
@@ -22,6 +22,7 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
   const currentGroup = group ?? storeGroup;
   const { t, language } = useLanguagePreference();
 
+  const places = useMemo(() => bracketPlacements(currentGroup), [currentGroup]);
   const rankedPlayers = useMemo(() => {
     const ranked = getRankedPlayers(
       currentGroup.players,
@@ -127,13 +128,13 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
           </thead>
           <tbody>
             {rankedPlayers.map((player, index) => {
-              const rank = index + 1;
+              const rank = places ? places.get(player.id) ?? 0 : index + 1;
               // 单败淘汰已完成时展示「淘汰名次」（同轮淘汰并列：冠军 1、亚军 2、四强 3、八强 5…）
-              const displayRank = isCompleted && isSingleElimination ? getEliminationPlacement(rank) : rank;
+              const displayRank = places ? rank || '—' : isCompleted && isSingleElimination ? getEliminationPlacement(rank) : rank;
               const history = getPlayerMatchHistory(player.id, currentGroup.matches, currentGroup.totalRounds);
               const bgColor = index % 2 === 0 ? 'rgba(30, 41, 59, 0.4)' : 'rgba(30, 41, 59, 0.7)';
               const rankColor = rank === 1 ? '#facc15' : '#cbd5e1';
-              const eliminatedRound = getEliminatedRound(player.id, currentGroup.matches);
+              const eliminatedRound = currentGroup.graph ? null : getEliminatedRound(player.id, currentGroup.matches);
               const nameColor = rank === 1
                 ? '#facc15'
                 : player.dropped
@@ -209,7 +210,7 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
                           color: rank === 1 ? '#facc15' : rank === 2 ? '#cbd5e1' : '#f59e0b',
                         }}>
                           {currentGroup.status === 'completed'
-                            ? getEliminationTitleI18n(rank, currentGroup.totalRounds, language)
+                            ? placementTitle(currentGroup, rank, language)
                             : '-'}
                         </span>
                       </td>
@@ -219,7 +220,7 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
                       <td style={tdCenter}>
                         {eliminatedRound !== null ? (
                           <span style={{ color: '#cbd5e1' }}>{formatText(t.eliminatedRound, { round: eliminatedRound })}</span>
-                        ) : currentGroup.status === 'completed' && rank === 1 ? (
+                        ) : !currentGroup.graph && currentGroup.status === 'completed' && rank === 1 ? (
                           <span style={{ color: '#facc15' }}>{t.champion}</span>
                         ) : (
                           <span style={{ color: '#64748b' }}>-</span>

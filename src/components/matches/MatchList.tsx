@@ -3,7 +3,7 @@ import { useTournamentStore, useCurrentGroup } from '../../store/useTournamentSt
 import { useShallow } from 'zustand/react/shallow';
 import { RoundTabs } from '../competition/RoundTabs';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { formatRecordedDoubleLoss } from '../../utils/matchResult';
+import { formatRecordedDoubleLoss, matchNumber } from '../../utils/matchResult';
 import type { Match, MatchResult } from '../../types';
 import { useId, useMemo, useRef, useState, useEffect } from 'react';
 import { useLanguagePreference } from '../../i18n/context';
@@ -120,7 +120,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
       const downstreamPlayed = currentGroup.matches.some(candidate =>
         candidate.bracketNodeId
         && candidate.round > match.round
-        && candidate.result !== 'pending'
+        && !candidate.isBye && candidate.result !== 'pending'
       );
       if (downstreamPlayed) return false;
     }
@@ -277,11 +277,14 @@ export function MatchList({ testMode = false }: MatchListProps) {
       setOverrideReason('');
       return;
     }
-    if (match?.playoffStage === 1 && result !== match.result && currentGroup.matches.some(m => m.playoffBracketId === match.playoffBracketId && m.playoffStage === 2)) {
+    if (match?.isPlayoff && (result !== match.result || !!preDrop !== !!match.preDrop)
+      && currentGroup.matches.some(m => m.isPlayoff && (m.playoffBracketId === match.playoffBracketId
+        ? (m.playoffStage ?? 1) > (match.playoffStage ?? 1)
+        : currentGroup.playoffBrackets?.some(b => b.id === match.playoffBracketId && b.cut === 'direct')))) {
       setConfirmState({
         open: true,
-        title: isEnglish ? 'Change first-stage playoff result' : '修改首阶段加赛结果',
-        message: isEnglish ? 'Changing the winner or resetting this match will clear the second-stage playoff bracket for this tied group. Other tied groups are unaffected.' : '修改胜者或重置后，将清除这个同分组的第二阶段对阵与赛果；其他同分组不受影响。',
+        title: isEnglish ? 'Change playoff result' : '修改加赛结果',
+        message: isEnglish ? 'Dependent playoff matches and scores will be cleared.' : '将清除依赖本场的后续加赛对阵与赛果。',
         onConfirm: () => updateMatchResult(matchId, result, player1Games, player2Games, preDrop),
       });
       return;
@@ -564,7 +567,7 @@ export function MatchList({ testMode = false }: MatchListProps) {
                             <span title={isEnglish ? 'Drag to reorder' : '拖拽调整顺序'} className="hidden cursor-grab active:cursor-grabbing sm:inline-flex">
                               <GripVertical aria-hidden="true" className="size-3" />
                             </span>
-                            #{String(index + 1).padStart(2, '0')}
+                            #{String(matchNumber(currentGroup, match, index)).padStart(2, '0')}
                           </span>
                           <span className={match.preDrop ? 'text-rose-300' : 'text-slate-300'}>{getResultText(match)}</span>
                         </div>
@@ -630,7 +633,6 @@ export function MatchList({ testMode = false }: MatchListProps) {
                           <ResultButtons
                             gameType={roundGameType}
                             playoff={!!match.isPlayoff}
-                            noDraw={hasFixedBracket}
                             isEnglish={isEnglish}
                             onResult={(result, p1g, p2g, preDrop) => handleSetResult(match.id, result, p1g, p2g, preDrop)}
                           />
