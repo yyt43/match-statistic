@@ -159,7 +159,8 @@ export function validateGraphBracketSlots(
     return 'Every player must appear exactly once in the bracket.';
   }
   const pairs = entryPairs(graph);
-  if (pairs.length > 0) {
+  // Fixed upstream outcomes can leave both halves of a pair vacant.
+  if (pairs.length > 0 && !group.stageId) {
     const exhaustedPairs = pairs.filter(([first, second]) => slots[first] === null && slots[second] === null).length;
     const unavoidableEmptyPairs = Math.max(0, pairs.length - group.players.length);
     if (exhaustedPairs > unavoidableEmptyPairs) {

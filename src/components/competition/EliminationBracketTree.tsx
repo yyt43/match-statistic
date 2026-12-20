@@ -306,6 +306,7 @@ export function EliminationBracketTree({
                   <div className="mb-1.5 flex items-center justify-between px-0.5 text-[9px] text-slate-500">
                     <span>{isEnglish ? `Match ${node.matchIndex + 1}` : `第 ${node.matchIndex + 1} 场`}</span>
                     {match?.isBye && <span className="text-amber-400">{isEnglish ? 'Bye' : '轮空'}</span>}
+                    {match?.result === 'draw' && <span className="text-orange-300">{isEnglish ? 'Double loss' : '双负'}</span>}
                     {match?.preDrop && <span className="text-rose-400">{isEnglish ? 'Forfeit' : '弃权'}</span>}
                   </div>
                   <div className="space-y-1">

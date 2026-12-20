@@ -80,6 +80,17 @@ try {
       await page.locator('[data-node=G1] [role="button"]').click();
       await click('左侧 2-0');
       await page.locator('[data-node=G1]').getByText('已完成', { exact: true }).waitFor();
+      const card = page.locator('[data-node=G1]');
+      await click('双负（0:0）');
+      await card.getByText('双负', { exact: true }).waitFor();
+      await click('左侧弃赛');
+      await card.getByText('弃赛', { exact: true }).waitFor();
+      await page.getByRole('button', { name: /弃赛管理.*1人已退赛/ }).click();
+      await click('恢复');
+      await card.getByText('待进行', { exact: true }).waitFor();
+      await click('右侧弃赛');
+      await click('撤回赛果');
+      await card.getByText('左侧 2-0', { exact: true }).waitFor();
     }
     console.log(preset ? 'S4 preset creation passed' : 'Blank double elimination and scoring passed');
     await page.close();

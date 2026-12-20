@@ -6,8 +6,8 @@ import { generateNextRoundForCompetition, startTournamentForGroup } from '../sto
 import { computeStageAdvancement, confirmStageAdvancement, buildFinalStandings } from './advancement';
 import { prepareImportedCompetitionTextWithNotices, serializeCompetitionBackup } from './import/competitionBackup';
 
-it('plays all 166 S4 matches, restoring a backup mid-bracket', () => {
-  let event = createPoetryCupS4Competition();
+function completeSwiss() {
+  const event = createPoetryCupS4Competition();
   for (const index of [0, 1]) {
     let g = startTournamentForGroup(event, index).groups[index];
     for (let round = 1; round <= 4; round++) {
@@ -20,6 +20,11 @@ it('plays all 166 S4 matches, restoring a backup mid-bracket', () => {
     expect(g.matches).toHaveLength(64);
     event.groups[index] = { ...g, status: 'completed' };
   }
+  return event;
+}
+
+it('plays all 166 S4 matches, restoring a backup mid-bracket', () => {
+  let event = completeSwiss();
   for (const index of [2, 3]) {
     const preview = computeStageAdvancement(event, event.stages![index - 2].id);
     expect(preview.errors).toEqual([]);
@@ -50,4 +55,26 @@ it('plays all 166 S4 matches, restoring a backup mid-bracket', () => {
   }
   expect(event.groups.flatMap(g => g.matches)).toHaveLength(166);
   expect(buildFinalStandings(event).map(row => row.players.length)).toEqual([1,1,1,1,2,2,4,4]);
+});
+
+it('carries M1 double loss through two byes to a vacant G1 slot and leaves a double-loss final undecided', () => {
+  let event = completeSwiss();
+  for (const index of [2, 3]) {
+    const stage = event.stages![index - 2].id;
+    const preview = computeStageAdvancement(event, stage);
+    expect(preview.errors).toEqual([]);
+    event = confirmStageAdvancement(event, preview);
+    event.currentGroupIndex = index;
+    event = generateNextRoundForCompetition(startTournamentForGroup(event, index), index);
+    for (const node of event.groups[index].graph!.nodes) {
+      const m = event.groups[index].matches.find(m => m.bracketNodeId === node.id);
+      if (['M9', 'M13', 'G1'].includes(node.id)) expect(m?.isBye, node.id).toBe(true);
+      if (m?.result !== 'pending') continue;
+      const loss = node.id === 'M1' || node.id === 'G22';
+      event = scoreGraphNode(event, node.id, loss ? 0 : (Number(node.gameType.slice(2)) + 1) / 2, 0);
+    }
+    expect(event.groups[index].status).toBe('completed');
+    event = prepareImportedCompetitionTextWithNotices(serializeCompetitionBackup(event)).competition;
+  }
+  expect(buildFinalStandings(event).some(row => ['1','2'].includes(row.place))).toBe(false);
 });

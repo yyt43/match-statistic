@@ -327,7 +327,9 @@ function getPreviousRoundWinner(
 ): string | null {
   if (round <= 1) return null;
   const previousNode = getMatchForNode(group, getBracketNodeId(round - 1, matchIndex));
-  return previousNode ? getEliminationWinner(previousNode) : null;
+  const id = previousNode && getEliminationWinner(previousNode);
+  if (!id || group.players.some(p => p.id === id && p.withdrawnAfterNode === previousNode?.bracketNodeId)) return null;
+  return id;
 }
 
 export function getEliminationBracketView(group: TournamentGroup): EliminationBracketView {
@@ -360,8 +362,8 @@ export function getEliminationBracketView(group: TournamentGroup): EliminationBr
           id: nodeId,
           round,
           matchIndex,
-          player1Id: first,
-          player2Id: second === first ? null : second,
+          player1Id: match?.isBye ? match.player1Id : first,
+          player2Id: match?.isBye || second === first ? null : second,
           match,
           winnerId: match ? getEliminationWinner(match) : null,
         });
@@ -436,7 +438,7 @@ export function buildEliminationBracketExportRows(
           ? (language === 'en' ? 'Not generated' : '未生成')
           : match.result === 'pending'
             ? (language === 'en' ? 'Pending' : '待进行')
-            : match.preDrop
+            : match.result === 'draw' ? (language === 'en' ? 'Double loss' : '双负') : match.preDrop
               ? (language === 'en' ? 'Forfeit' : '弃权')
               : (language === 'en' ? 'Completed' : '已完成');
 
@@ -529,16 +531,17 @@ export function createEliminationNextRoundMatches(
   }
 
   const matches: Match[] = [];
-  for (let matchIndex = 0; matchIndex < previousRoundMatches.length / 2; matchIndex += 1) {
-    const first = getEliminationWinner(previousRoundMatches[matchIndex * 2]);
-    const second = getEliminationWinner(previousRoundMatches[matchIndex * 2 + 1]);
-    if (!first || !second) continue;
-    if (first === second) {
+  // Empty branches keep their original position, even when both parents are vacant.
+  for (let matchIndex = 0; matchIndex < getRoundNodeCount(bracket.size, round); matchIndex += 1) {
+    const first = getPreviousRoundWinner(group, round, matchIndex * 2);
+    const second = getPreviousRoundWinner(group, round, matchIndex * 2 + 1);
+    if (!first && !second) continue;
+    if (!first || !second || first === second) {
       // 防御重复签位导致的首轮自战：同一选手只能拿到一个轮空晋级位。
       matches.push({
         id: `elimination-${generateId()}`,
         round,
-        player1Id: first,
+        player1Id: first ?? second!,
         player2Id: 'bye',
         result: 'player1',
         isBye: true,
@@ -571,7 +574,7 @@ export function hasPlayedDownstreamBracketMatches(
   group: TournamentGroup,
   round: number
 ): boolean {
-  return getDownstreamBracketMatches(group, round).some(match => match.result !== 'pending');
+  return getDownstreamBracketMatches(group, round).some(match => !match.isBye && match.result !== 'pending');
 }
 
 export function hasFutureBracketMatches(
@@ -592,6 +595,8 @@ export function rebuildEliminationMatchesAfterResult(
     !match.bracketNodeId || match.round <= round
   );
   const rebuiltMatches = [...keptMatches];
+  // A restored forfeit reopens only its branch. Keep finished games on independent paths.
+  const unresolved = new Set(keptMatches.filter(m => m.result === 'pending').map(m => m.bracketNodeId));
   const bracketRounds = getEliminationBracketRounds(bracket.size);
   // 赛段可以手动限制轮数（例如突围赛 16 人只打 1 轮），
   // 重建后续轮次时不能越过该限制，否则会生成永远不该存在的场次。
@@ -605,8 +610,27 @@ export function rebuildEliminationMatchesAfterResult(
       { ...group, matches: rebuiltMatches },
       nextRound
     );
+    if (!nextMatches.length && unresolved.size) {
+      for (let i = 0; i < getRoundNodeCount(bracket.size, nextRound); i++) {
+        const id = getBracketNodeId(nextRound, i);
+        if ([2 * i, 2 * i + 1].some(j => unresolved.has(getBracketNodeId(nextRound - 1, j)))) {
+          unresolved.add(id);
+          continue;
+        }
+        const prior = group.matches.find(m => m.bracketNodeId === id);
+        if (prior && prior.result !== 'pending') rebuiltMatches.push(prior);
+        else unresolved.add(id);
+      }
+      continue;
+    }
     if (nextMatches.length === 0) break;
-    rebuiltMatches.push(...nextMatches);
+    for (const match of nextMatches) {
+      const prior = group.matches.find(m => m.bracketNodeId === match.bracketNodeId);
+      const next = prior && prior.player1Id === match.player1Id && prior.player2Id === match.player2Id
+        ? prior : match;
+      if (next.result === 'pending') unresolved.add(next.bracketNodeId);
+      rebuiltMatches.push(next);
+    }
   }
 
   return rebuiltMatches;

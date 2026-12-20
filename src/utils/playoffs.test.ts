@@ -95,9 +95,11 @@ describe('手册6.4D加赛路径', () => {
     expect(g.playoffBrackets).toEqual(restored.playoffBrackets);
     expect(playoffMatches(g).find(m => m.playoffStage === 2)!.player1Id).toBe(first.player2Id);
   });
-  it('整场双负和不合法比分不能推进决胜加赛', () => {
+  it('整场双负双方出局，不合法比分不推进决胜加赛', () => {
     const g = advancePlayoffs(makeGroup(2)); const m = playoffMatches(g)[0];
-    expect(recordPlayoffResult(g, m.id, 'draw', 0, 0)).toBe(g);
+    const drawn = recordPlayoffResult(g, m.id, 'draw', 0, 0);
+    expect(getPlayoffOrder(drawn.playoffBrackets![0], drawn.matches)).toEqual([]);
+    expect(drawn.players.every(p => p.playoffRank === undefined)).toBe(true);
     expect(recordPlayoffResult(g, m.id, 'player1', 1, 0)).toBe(g);
     expect(recordPlayoffResult(g, m.id, 'player1', 2, 2)).toBe(g);
   });

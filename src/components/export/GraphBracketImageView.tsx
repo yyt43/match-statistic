@@ -1,6 +1,6 @@
 import type { GraphSource, Match, TournamentGroup } from '../../types';
 import { getPlayerDisplayName } from '../../utils/playerProfiles';
-import { resolveGraph } from '../../utils/matchGraph';
+import { resolveGraph, graphVacancies } from '../../utils/matchGraph';
 import {
   buildGraphBracketLayout,
   type GraphBracketLaneId,
@@ -45,6 +45,7 @@ export function GraphBracketImageView({
     : group;
   const layout = buildGraphBracketLayout(graph);
   const playerMap = new Map(group.players.map(player => [player.id, player]));
+  const vacant = graphVacancies(displayGroup);
   const matches = new Map(
     displayGroup.matches
       .filter(match => !!match.bracketNodeId)
@@ -363,6 +364,10 @@ export function GraphBracketImageView({
                 }}
               >
                 {node.id} · {sideLabels[node.side]} · {node.gameType.toUpperCase()}
+                {vacant.has(node.id) ? (isEnglish ? ' · Vacant' : ' · 空签')
+                  : match?.result === 'draw' ? (isEnglish ? ' · Double loss' : ' · 双负')
+                  : match?.preDrop ? (isEnglish ? ' · Forfeit' : ' · 弃赛')
+                  : match?.isBye ? (isEnglish ? ' · Bye' : ' · 轮空') : ''}
               </div>
               {renderSide(firstId, firstName, 1, node.a)}
               <div style={{ position: 'absolute', left: 0, right: 0, top: 81, height: 1, background: COLORS.divider }} />

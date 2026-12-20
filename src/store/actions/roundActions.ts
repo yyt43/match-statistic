@@ -1,6 +1,7 @@
+import { singleBracketPlayers } from '../matchResultMutators';
 import type { StoreGet, StoreSet } from './actionTypes';
 import type { Match, Player, TournamentCompetition, TournamentGroup, TournamentStatus } from '../../types';
-import { calculateAllWinRates, getRankedPlayers, getRoundGameType, generatePairings, PairingBlockedError } from '../../utils/swissPairing';
+import { calculateAllWinRates, getRoundGameType, generatePairings, PairingBlockedError } from '../../utils/swissPairing';
 import { reconcileCompetitionRounds } from '../../utils/eliminationRepair';
 import { generateNextRoundForCompetition } from '../roundActions';
 import { isFinalRoundScored } from '../competitionState';
@@ -369,16 +370,7 @@ export function createRoundActions(
         .map(match =>
           match.round === currentRound && !match.isBye ? resetMatchResult(match) : match
         );
-      const updatedPlayers = getRankedPlayers(
-        calculateAllWinRates(
-          rollbackRoundPlayerStats(group, currentRound, true),
-          resetMatches,
-          group.gameType
-        ),
-        group.gameType,
-        group.pairingType,
-        group.tiebreakRules
-      );
+      const updatedPlayers = singleBracketPlayers(group, resetMatches);
       const updatedGroups = [...competition.groups];
       updatedGroups[idx] = {
         ...group,
@@ -445,16 +437,7 @@ export function createRoundActions(
         !match.bracketNodeId || match.round < currentRound
       );
       const previousRound = currentRound - 1;
-      const updatedPlayers = getRankedPlayers(
-        calculateAllWinRates(
-          rollbackRoundPlayerStats(group, currentRound, false),
-          remainingMatches,
-          group.gameType
-        ),
-        group.gameType,
-        group.pairingType,
-        group.tiebreakRules
-      );
+      const updatedPlayers = singleBracketPlayers(group, remainingMatches);
       const updatedGroups = [...competition.groups];
       updatedGroups[idx] = {
         ...group,

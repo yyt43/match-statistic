@@ -36,7 +36,9 @@ export function StageAdvancementPanel() {
   const previewStageAdvancement = useTournamentStore(state => state.previewStageAdvancement);
   const confirmStageAdvancement = useTournamentStore(state => state.confirmStageAdvancement);
   const revertStageAdvancement = useTournamentStore(state => state.revertStageAdvancement);
-  const [preview, setPreview] = useState<StageAdvancementPreview | null>(null);
+  const [previewSource, setPreviewSource] = useState(competition);
+  const [snapshot, setPreview] = useState<StageAdvancementPreview | null>(null);
+  const preview = previewSource === competition ? snapshot : null;
   const [excludedSeats, setExcludedSeats] = useState<Set<string>>(new Set());
   const [adjustReason, setAdjustReason] = useState('');
   const [extraSeats, setExtraSeats] = useState<StageAdvancementSeat[]>([]);
@@ -130,6 +132,7 @@ export function StageAdvancementPanel() {
             setExcludedSeats(new Set());
             setExtraSeats([]);
             setAdjustReason('');
+            setPreviewSource(competition);
             setPreview(previewStageAdvancement(currentStage.id, language));
           }}
           disabled={!stageComplete || resultsLocked}

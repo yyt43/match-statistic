@@ -5,8 +5,8 @@ import { getRankedPlayers, getRoundGameType, calculateAllWinRates } from '../../
 import { updateGroupAtIndex, isRoundComplete } from '../competitionState';
 import { rebuildEliminationMatchesAfterResult } from '../../utils/elimination';
 import { clearPlayoffs, recordPlayoffResult } from '../../utils/playoffs';
-import { applyMatchResultToMap, revertMatchResult } from '../matchResultMutators';
-import { normalizeResultScore } from '../../utils/matchResult';
+import { applyMatchResultToMap, revertMatchResult, singleBracketPlayers } from '../matchResultMutators';
+import { getWinningGames, normalizeResultScore } from '../../utils/matchResult';
 import { saveSnapshot } from '../../utils/storage/snapshot';
 import { logAudit } from '../../utils/auditLog';
 import { getStageResultLockMessage, COMPETITION_FINISHED_LOCK } from '../../utils/advancement';
@@ -44,10 +44,10 @@ export function createMatchActions(
   get: StoreGet
 ): Pick<CompetitionState, MatchActionKey> {
   return {
-  scoreGraph: (nodeId, left, right, confirmedImpact) => {
+  scoreGraph: (nodeId, left, right, confirmedImpact, preDrop) => {
     const { competition, isReadOnly } = get();
     if (isReadOnly) return;
-    const updated = scoreGraphNode(competition, nodeId, left, right, confirmedImpact);
+    const updated = scoreGraphNode(competition, nodeId, left, right, confirmedImpact, preDrop);
     if (updated === competition) return;
     set({ competition: updated, actionError: null }, { label: `签表录分 · ${nodeId}` });
     void logAudit('match-result', nodeId, { nodeId, left, right, cleared: confirmedImpact?.join(',') });
@@ -83,19 +83,12 @@ export function createMatchActions(
     }
 
     if (storedMatch.isPlayoff) {
-      const updated = updateGroupAtIndex(competition, idx, currentGroup => recordPlayoffResult(currentGroup, matchId, result, player1Games, player2Games));
+      const updated = updateGroupAtIndex(competition, idx, currentGroup => recordPlayoffResult(currentGroup, matchId, result, player1Games, player2Games, preDrop));
       set({ competition: updated }, { label: '修改加赛结果' });
       void logAudit('match-result', `${matchId} -> ${result}`, { matchId, result });
       return;
     }
 
-    if (
-      storedGroup.eliminationBracket
-      && result === 'draw'
-      && storedMatch.bracketNodeId
-    ) {
-      return;
-    }
     if (
       storedGroup.eliminationBracket
       && storedMatch.bracketNodeId
@@ -110,6 +103,12 @@ export function createMatchActions(
       return;
     }
 
+    if (storedGroup.eliminationBracket && preDrop) {
+      if (result !== 'player1' && result !== 'player2') return;
+      const wins = getWinningGames(getRoundGameType(storedGroup, storedMatch.round));
+      player1Games = result === 'player1' ? wins : 0;
+      player2Games = result === 'player2' ? wins : 0;
+    }
     const normalizedScore = normalizeResultScore(
       result,
       getRoundGameType(storedGroup, storedMatch.round),
@@ -180,7 +179,7 @@ export function createMatchActions(
         group.tiebreakRules
       ).map((p, i) => [p.id, i + 1])
     );
-    updatedPlayers = rankedPlayers.map(p => ({ ...p, previousRank: previousRankMap.get(p.id) }));
+    updatedPlayers = (group.eliminationBracket ? singleBracketPlayers(group, updatedMatches) : rankedPlayers).map(p => ({ ...p, previousRank: previousRankMap.get(p.id) }));
 
     const updatedGroups = [...competition.groups];
     updatedGroups[idx] = {
@@ -237,16 +236,13 @@ export function createMatchActions(
     }
     if (storedMatch.isPlayoff) {
       const groups = [...competition.groups];
-      groups[groupIdx] = recordPlayoffResult(storedGroup, matchId, result, player1Games, player2Games);
+      groups[groupIdx] = recordPlayoffResult(storedGroup, matchId, result, player1Games, player2Games, preDrop);
       const updated = { ...competition, groups };
       set({ competition: updated }, { label: '修改小组比赛结果' });
       void logAudit('match-result', `${matchId} -> ${result}`, { matchId, result });
       return;
     }
 
-    if (storedGroup.eliminationBracket && result === 'draw' && storedMatch.bracketNodeId) {
-      return;
-    }
     if (
       storedGroup.eliminationBracket
       && storedMatch.bracketNodeId
@@ -261,6 +257,12 @@ export function createMatchActions(
       return;
     }
 
+    if (storedGroup.eliminationBracket && preDrop) {
+      if (result !== 'player1' && result !== 'player2') return;
+      const wins = getWinningGames(getRoundGameType(storedGroup, storedMatch.round));
+      player1Games = result === 'player1' ? wins : 0;
+      player2Games = result === 'player2' ? wins : 0;
+    }
     const normalizedScore = normalizeResultScore(
       result,
       getRoundGameType(storedGroup, storedMatch.round),
@@ -331,7 +333,7 @@ export function createMatchActions(
         group.tiebreakRules
       ).map((p, i) => [p.id, i + 1])
     );
-    updatedPlayers = rankedPlayers.map(p => ({ ...p, previousRank: previousRankMap.get(p.id) }));
+    updatedPlayers = (group.eliminationBracket ? singleBracketPlayers(group, updatedMatches) : rankedPlayers).map(p => ({ ...p, previousRank: previousRankMap.get(p.id) }));
 
     const updatedGroups = [...competition.groups];
     updatedGroups[groupIdx] = {

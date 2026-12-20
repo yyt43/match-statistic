@@ -1,4 +1,5 @@
-import type { Match, Player } from '../types';
+import { graphRanks } from './matchGraph';
+import type { Match, Player, TournamentGroup } from '../types';
 import type { AppLanguage } from '../i18n/data';
 
 /**
@@ -104,4 +105,31 @@ export function formatPlayerMatchHistoryText(player: Player, matches: Match[]): 
       return '';
     })
     .join('-');
+}
+
+// Derive places from the decisive node. Vacancies must never promote a loser to champion.
+export function bracketPlacements(group: TournamentGroup): Map<string, number> | undefined {
+  if (group.status !== 'completed') return;
+  if (group.graph) return graphRanks(group);
+  if (!group.eliminationBracket) return;
+  const ranks = new Map<string, number>();
+  const lastRound = Math.log2(group.eliminationBracket.size);
+  for (const m of group.matches) {
+    if (m.result !== 'player1' && m.result !== 'player2') continue;
+    const left = m.result === 'player1';
+    if (m.round === lastRound) ranks.set(left ? m.player1Id : m.player2Id, 1);
+    if (!m.isBye && !m.preDrop) ranks.set(left ? m.player2Id : m.player1Id, 2 ** (lastRound - m.round) + 1);
+  }
+  for (const p of group.players) if (p.dropped) ranks.delete(p.id);
+  return ranks;
+}
+
+export function placementTitle(group: TournamentGroup, rank: number, language: AppLanguage): string {
+  if (!rank) return '-';
+  if (!group.graph) return getEliminationTitleI18n(rank, group.totalRounds, language);
+  if (group.graph.nodes.some(n => n.side === 'final')) {
+    if (rank <= 2) return getEliminationTitleI18n(rank, group.totalRounds, language);
+    if (rank === 3) return language === 'en' ? 'Third' : '季军';
+  }
+  return language === 'en' ? 'Rank ' + rank : '第' + rank + '名';
 }

@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { ChevronDown, ChevronUp, Dice3, GitBranch, List as ListIcon, Swords } from 'lucide-react';
 import { useLanguagePreference } from '../../i18n/context';
 import { useCurrentGroup, useTournamentStore } from '../../store/useTournamentStore';
-import { graphImpact, resolveGraph } from '../../utils/matchGraph';
+import { graphImpact, graphVacancies, resolveGraph } from '../../utils/matchGraph';
 import { findAdvancementRecord } from '../../utils/advancement';
 import type { GraphSource, Match } from '../../types';
 import { getPlayerDisplayName } from '../../utils/playerProfiles';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { GraphBracketTree } from '../competition/GraphBracketTree';
 
-type Change = { id: string; a?: number; b?: number; impact: string[] };
+type Change = { id: string; a?: number; b?: number; impact: string[]; preDrop: boolean };
 
 const matchPanel = 'workspace-panel workspace-panel-primary min-w-0 rounded-2xl p-3 sm:p-4';
 const headerAction = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-slate-700/70 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400';
@@ -63,17 +63,18 @@ export function GraphBoard({ preview = false, testMode = false }: { preview?: bo
       ? (en ? 'winner' : '胜者')
       : (en ? 'loser' : '败者')}`;
   };
-  const submit = (match: Match, left?: number, right?: number) => {
+  const vacant = graphVacancies(displayGroup);
+  const submit = (match: Match, left?: number, right?: number, preDrop = false) => {
     const id = match.bracketNodeId!;
-    const result = left === undefined || right === undefined ? 'pending' : left > right ? 'player1' : 'player2';
-    if (match.result !== 'pending' && result !== match.result) {
+    const result = left === undefined || right === undefined ? 'pending' : left === right ? 'draw' : left > right ? 'player1' : 'player2';
+    if (match.result !== 'pending' && (result !== match.result || preDrop !== !!match.preDrop)) {
       const impact = graphImpact(group, id);
       if (impact.length > 0) {
-        setChange({ id, a: left, b: right, impact });
+        setChange({ id, a: left, b: right, impact, preDrop });
         return;
       }
     }
-    score(id, left, right);
+    score(id, left, right, [], preDrop);
   };
   const pending = displayGroup.matches.filter(match => match.result === 'pending').length;
   const gameTypes = [...new Set(graph.nodes.map(node => node.gameType.toUpperCase()))];
@@ -177,6 +178,14 @@ export function GraphBoard({ preview = false, testMode = false }: { preview?: bo
             ))}
           </div>
         </div>
+        <div className="grid grid-cols-3 gap-2 text-xs">
+          <button className="rounded-lg border border-rose-500/30 py-2 text-rose-300 hover:bg-rose-500/10"
+            onClick={() => submit(match, 0, wins, true)}>{en ? 'Left forfeits' : '左侧弃赛'}</button>
+          <button className="rounded-lg border border-orange-500/30 py-2 text-orange-300 hover:bg-orange-500/10"
+            onClick={() => submit(match, 0, 0)}>{en ? 'Double loss' : '双负（0:0）'}</button>
+          <button className="rounded-lg border border-rose-500/30 py-2 text-rose-300 hover:bg-rose-500/10"
+            onClick={() => submit(match, wins, 0, true)}>{en ? 'Right forfeits' : '右侧弃赛'}</button>
+        </div>
         {match.result !== 'pending' && (
           <button
             onClick={() => submit(match)}
@@ -262,14 +271,16 @@ export function GraphBoard({ preview = false, testMode = false }: { preview?: bo
           {visibleNodes.map(node => {
             const match = matches.get(node.id);
             const canEditMatch = !preview && !locked && !readOnly && !isRandomGenerating
-              && group.status === 'in_progress' && !!match && !match.isBye;
+              && group.status !== 'setup' && !!match && !match.isBye;
             const isExpanded = expandedId === node.id;
             const firstId = match?.player1Id ?? null;
             const secondId = match?.player2Id ?? null;
             const firstScore = firstId && firstId !== 'bye' ? match?.player1Games : undefined;
             const secondScore = secondId && secondId !== 'bye' ? match?.player2Games : undefined;
             const hasScore = !!match && match.result !== 'pending' && (firstScore !== undefined || secondScore !== undefined);
-            const status = !match
+            const status = vacant.has(node.id) ? (en ? 'Vacant' : '空签')
+              : match?.result === 'draw' ? (en ? 'Double loss' : '双负')
+              : match?.preDrop ? (en ? 'Forfeit' : '弃赛') : !match
               ? (group.status === 'completed' ? (en ? 'Not played' : '未进行') : (en ? 'Waiting' : '待晋级'))
               : match.isBye
                 ? (en ? 'Bye' : '轮空')
@@ -366,7 +377,7 @@ export function GraphBoard({ preview = false, testMode = false }: { preview?: bo
           : (en ? 'No downstream scores will be lost.' : '没有需要清除的下游赛果。')}
         onClose={() => setChange(undefined)}
         onConfirm={() => {
-          if (change) score(change.id, change.a, change.b, change.impact);
+          if (change) score(change.id, change.a, change.b, change.impact, change.preDrop);
           setChange(undefined);
         }}
       />

@@ -54,16 +54,16 @@ describe('buildGraphBracketLayout', () => {
       .map(node => node.node.id)
       .sort();
 
-    expect(laneIds('upper')).toEqual(['G1', 'G13', 'G14', 'G19', 'G2', 'G3', 'G4']);
+    expect(laneIds('upper')).toEqual(['G15', 'G16', 'G20', 'G5', 'G6', 'G7', 'G8']);
     expect(laneIds('lower')).toEqual([
-      'G10', 'G11', 'G12', 'G15', 'G16', 'G17', 'G18',
-      'G20', 'G21', 'G5', 'G6', 'G7', 'G8', 'G9',
+      'G1', 'G10', 'G11', 'G12', 'G13', 'G14', 'G17', 'G18',
+      'G19', 'G2', 'G21', 'G3', 'G4', 'G9',
     ]);
     expect(laneIds('final')).toEqual(['G22']);
     expect(layout.dropLinks?.links).toEqual(expect.arrayContaining([
-      expect.objectContaining({ fromNodeId: 'G1', toNodeId: 'G9' }),
-      expect.objectContaining({ fromNodeId: 'G4', toNodeId: 'G12' }),
-      expect.objectContaining({ fromNodeId: 'G19', toNodeId: 'G21' }),
+      expect.objectContaining({ fromNodeId: 'G5', toNodeId: 'G9' }),
+      expect.objectContaining({ fromNodeId: 'G8', toNodeId: 'G12' }),
+      expect.objectContaining({ fromNodeId: 'G20', toNodeId: 'G21' }),
     ]));
     const final = layout.nodes.find(node => node.node.id === 'G22')!;
     const bracketNodes = layout.nodes.filter(node => node.node.id !== 'G22');

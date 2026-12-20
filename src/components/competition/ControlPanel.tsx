@@ -1084,7 +1084,7 @@ export function ControlPanel({
             </div>
           )}
 
-          {!currentGroup.graph && <DropoutManager />}
+          <DropoutManager />
           {startEventSection}
           <StageAdvancementPanel />
           <FinalStandingsPanel />
@@ -1116,7 +1116,7 @@ export function ControlPanel({
       {/* 比赛操作：录分、导入结果和生成下一轮 */}
       {!currentGroup.graph && (
         (currentGroupHasRound && !isCompleted)
-        || (isInProgress && isCurrentRoundComplete && currentGroup.currentRound < currentGroup.totalRounds)
+        || (isInProgress && isCurrentRoundComplete && !isFinalRoundScored(currentGroup) && currentGroup.currentRound < currentGroup.totalRounds)
       ) && (
         <div className="space-y-2 px-4 pb-4">
           {currentGroupHasRound && !isCompleted && (
@@ -1138,7 +1138,7 @@ export function ControlPanel({
             </div>
           )}
 
-          {isInProgress && isCurrentRoundComplete && currentGroup.currentRound < currentGroup.totalRounds && (
+          {isInProgress && isCurrentRoundComplete && !isFinalRoundScored(currentGroup) && currentGroup.currentRound < currentGroup.totalRounds && (
             <>
               <button
                 onClick={onShowConfirm}

@@ -99,7 +99,7 @@ export interface CompetitionState {
   setPlayerSchema: (schemaId: PlayerSchemaId) => void;
   lockRoster: () => RosterValidationSummary;
   generateMissingParticipantCodes: () => { assigned: number; unresolved: number };
-  togglePlayerDropped: (playerId: string) => void;
+  togglePlayerDropped: (playerId: string, confirmedGroup?: TournamentGroup) => void;
   setPlayerCount: (count: number) => void;
   setTotalRounds: (rounds: number) => void;
   setGameType: (gameType: GameType) => void;
@@ -126,7 +126,7 @@ export interface CompetitionState {
   returnToSetup: () => void;
   confirmGroupFinish: (groupIdx?: number) => void;
   undoGroupFinish: (groupIdx?: number) => void;
-  scoreGraph: (nodeId: string, left?: number, right?: number, confirmedImpact?: string[]) => void;
+  scoreGraph: (nodeId: string, left?: number, right?: number, confirmedImpact?: string[], preDrop?: boolean) => void;
   updateMatchResult: (matchId: string, result: MatchResult, player1Games?: number, player2Games?: number, preDrop?: boolean) => void;
   randomGenerateAllGroups: () => Promise<void>;
   randomGenerateCurrentRoundAllGroups: () => Promise<void>;
@@ -164,6 +164,7 @@ export interface CompetitionState {
   createSnapshot: (label?: string) => Promise<boolean>;
 
   generatePlayoff: (formats?: ThreePlayerFormats) => void;
+  drawSeedLots: () => void;
   resetPlayoffs: () => void;
 
   setViewRound: (round: number) => void;

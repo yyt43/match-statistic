@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useLanguagePreference } from '../../i18n/context';
 import { useCurrentGroup, useTournamentStore } from '../../store/useTournamentStore';
 import {
-  getEliminationPlacement, getEliminationTitleI18n, getEliminatedRound, getPlayerMatchHistory, type MatchHistoryResult,
+  bracketPlacements, getEliminationPlacement, placementTitle, getEliminatedRound, getPlayerMatchHistory, type MatchHistoryResult,
 } from '../../utils/ranking';
 import { getRankedPlayers, detectTieGroups } from '../../utils/swissPairing';
 import { VirtualizedList } from '../common/VirtualizedList';
@@ -56,6 +56,7 @@ export function PlayerRanking() {
   const isEnglish = language === 'en';
   const isCompleted = currentGroup.status === 'completed';
 
+  const places = useMemo(() => bracketPlacements(currentGroup), [currentGroup]);
   const rankedPlayers = useMemo(() => {
     const ranked = getRankedPlayers(
       currentGroup.players,
@@ -146,16 +147,16 @@ export function PlayerRanking() {
                 getKey={player => player.id}
                 className={rankingViewport}
                 renderItem={(player, index) => {
-                  const rank = index + 1;
-                  const eliminatedRound = getEliminatedRound(player.id, currentGroup.matches);
-                  const title = isCompleted ? getEliminationTitleI18n(rank, currentGroup.totalRounds, language) : null;
+                  const rank = places ? places.get(player.id) ?? 0 : index + 1;
+                  const eliminatedRound = currentGroup.graph ? null : getEliminatedRound(player.id, currentGroup.matches);
+                  const title = isCompleted && rank ? placementTitle(currentGroup, rank, language) : null;
                   const elimination = eliminatedRound !== null
                     ? (isEnglish ? `Round ${eliminatedRound}` : `第${eliminatedRound}轮`)
-                    : rank === 1 ? (isEnglish ? 'Champion' : '冠军') : null;
+                    : isCompleted && rank === 1 && !currentGroup.graph ? (isEnglish ? 'Champion' : '冠军') : null;
 
                   return (
                     <div className={`${rankingColumns} absolute inset-0 content-center gap-y-1 border-b border-slate-700/40 px-2 ${rank === 1 ? 'bg-slate-800/50' : ''}`}>
-                      <RankBadge rank={isCompleted ? getEliminationPlacement(rank) : rank} />
+                      {rank ? <RankBadge rank={isCompleted && !places ? getEliminationPlacement(rank) : rank} /> : <span>—</span>}
                       <span className={`truncate text-sm font-semibold ${rank === 1 ? 'text-gold-400' : 'text-white'} ${player.dropped ? 'line-through' : ''}`} title={player.name}>
                         {player.name}
                       </span>

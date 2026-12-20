@@ -1,3 +1,4 @@
+import { playoffExclusions, s4Qualification } from './s4Qualification';
 import type {
   GameType,
   GraphOutcome,
@@ -23,12 +24,13 @@ import {
   normalizeSeatingPlan,
 } from './advancementPlan';
 import { getEliminationBracketRounds } from './elimination';
+import { bracketPlacements } from './ranking';
 import { graphRanks } from './matchGraph';
 
 function outcomePlayer(group: TournamentGroup, outcome: GraphOutcome): string | undefined {
   const match = group.matches.find(item => item.bracketNodeId === outcome.node);
   if (!match || (match.result !== 'player1' && match.result !== 'player2')) return undefined;
-  if (match.isBye && outcome.result === 'loser') return undefined;
+  if ((match.isBye || match.preDrop) && outcome.result === 'loser') return undefined;
   return (match.result === 'player1') === (outcome.result === 'winner')
     ? match.player1Id : match.player2Id;
 }
@@ -43,7 +45,7 @@ function fitRoundGameTypes(list: GameType[] | undefined, count: number, fallback
 }
 
 function getRankedPlayers(group: TournamentGroup): Player[] {
-  return buildRankedGroup(group).players;
+  return buildRankedGroup(group).players.filter(p => !p.dropped);
 }
 
 function toSeat(
@@ -542,6 +544,7 @@ function collectBreakoutSeats(
       warnings.push(`${group.name} 仍有突围对局未录入，晋级名单可能继续变化。`);
     }
     for (const player of group.players) {
+      if (player.dropped) continue;
       const involved = matches.filter(
         match => match.player1Id === player.id || match.player2Id === player.id
       );
@@ -695,7 +698,23 @@ function collectPlanSeats(
   const errors: string[] = [];
   const stats: StageAdvancementSelectionStat[] = [];
   const claimed = new Set<string>();
-  const rankings = groups.map(group => ({ group, players: getRankedPlayers(group), ranks: group.graph ? graphRanks(group) : undefined }));
+  const s4 = competition.workflow === 'poetry_cup_s4' && sourceStage.id === 's4-swiss';
+  const rankings = groups.map(group => {
+    const players = getRankedPlayers(group);
+    if (!s4) {
+      const fullSingle = group.eliminationBracket && group.totalRounds >= getEliminationBracketRounds(group.eliminationBracket.size);
+      const ranks = fullSingle || group.graph ? bracketPlacements(group) : undefined;
+      return { group, players, ranks };
+    }
+    const { pending, ranks } = s4Qualification({ ...group, players });
+    if (pending) {
+      const names = pending.players.map(p => p.name).join('、');
+      qualification.push(message(language,
+        group.name + (pending.cut === 'direct' ? '直通' : '突围') + '资格加赛：' + names + '，争 ' + pending.places + ' 席。',
+        group.name + ' ' + pending.cut + ' qualifier: ' + names + ' for ' + pending.places + ' place(s).'));
+    }
+    return { group, players: players.filter(p => ranks.has(p.id)), ranks };
+  });
 
   if (!plan || plan.slots.length === 0) {
     return { pending, errors: ['该赛段没有配置晋级规则。'], stats };
@@ -719,12 +738,17 @@ function collectPlanSeats(
         if (selector.sourceGroupName && group.name !== selector.sourceGroupName) continue;
         const outcomeId = selector.outcome && outcomePlayer(group, selector.outcome);
         const local: CandidateSeat[] = [];
+        const excluded = playoffExclusions(group.matches);
         for (const [index, player] of players.entries()) {
+          if (excluded.has(player.id) || group.matches.some(m => m.result === 'draw' && (group.graph || group.eliminationBracket)
+            && (m.player1Id === player.id || m.player2Id === player.id))) continue;
           if (claimed.has(player.id) || (selector.outcome && player.id !== outcomeId)) continue;
           if (selector.minWins !== undefined && player.wins < selector.minWins) continue;
-          if (selector.maxWins !== undefined && player.wins > selector.maxWins) continue;
+          if (!s4 && selector.maxWins !== undefined && player.wins > selector.maxWins) continue;
           if (selector.minLosses !== undefined && player.losses < selector.minLosses) continue;
           if (selector.maxLosses !== undefined && player.losses > selector.maxLosses) continue;
+          if (ranks && !winsMode && !selector.outcome && !ranks.has(player.id)
+            && (!group.graph || group.graph.nodes.some(n => n.winnerRank || n.loserRank))) continue;
           const rank = ranks?.get(player.id) ?? index + 1;
           if (!winsMode && !selector.outcome && rank < from) continue;
           local.push({ player, group, rank });
@@ -736,7 +760,7 @@ function collectPlanSeats(
         const selected = within.slice(0, selector.perGroup);
         eligible.push(...selected);
         const last = selected.at(-1);
-        if (selector.qualificationPlayoff && last) {
+        if (!s4 && selector.qualificationPlayoff && last) {
           for (const item of local.slice(selected.length)) {
             if (item.player.wins === last.player.wins) contested.add(item);
           }
@@ -747,7 +771,7 @@ function collectPlanSeats(
       const chosen = eligible.slice(0, take);
       const droppedCandidates = eligible.slice(chosen.length);
       const boundaryWins = chosen.at(-1)?.player.wins;
-      if (selector.qualificationPlayoff) {
+      if (!s4 && selector.qualificationPlayoff) {
         for (const item of droppedCandidates) {
           if (item.player.wins === boundaryWins) contested.add(item);
         }
@@ -915,6 +939,7 @@ function collectRankPairsSurvivors(
       warnings.push(`${group.name} 仍有对局未录入，晋级名单可能继续变化。`);
     }
     for (const player of group.players) {
+      if (player.dropped) continue;
       const involved = matches.filter(
         match => match.player1Id === player.id || match.player2Id === player.id
       );
@@ -1553,6 +1578,8 @@ function clonePlayerInto(player: Player, code: string, origin?: string): Player 
     participantCode: code,
     profile: origin ? { ...(player.profile ?? {}), origin } : player.profile,
     dropped: false,
+    withdrawnAfterNode: undefined,
+    seedLot: undefined,
     points: 0,
     wins: 0,
     losses: 0,
@@ -1861,6 +1888,7 @@ export function buildFinalStandings(
   for (let round = lastRound; round >= 1; round -= 1) {
     const matches = decidedMatches.filter(match => match.round === round);
     const losers = matches
+      .filter(match => !match.preDrop)
       .map(match => {
         if (match.result === 'player1') return playerById.get(match.player2Id);
         if (match.result === 'player2') return playerById.get(match.player1Id);

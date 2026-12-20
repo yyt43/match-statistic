@@ -255,29 +255,65 @@ export function createStandardDoubleGraph(
 }
 
 type Outcome = { winner: string | null; loser: string | null };
-function outcome(match: Match): Outcome {
-  if (match.result === 'player2') return { winner: match.player2Id, loser: match.player1Id };
-  return { winner: match.player1Id, loser: match.isBye ? null : match.player2Id };
+export function graphOutcome(match: Match): Outcome {
+  if (match.result === 'draw' || match.result === 'pending') return { winner: null, loser: null };
+  const left = match.result === 'player1';
+  return {
+    winner: left ? match.player1Id : match.player2Id,
+    loser: match.isBye || match.preDrop ? null : left ? match.player2Id : match.player1Id,
+  };
+}
+
+// An absent match can still be waiting for an upstream result. Only propagate
+// confirmed vacancies (null), never unresolved sources (undefined).
+export function graphVacancies(group: TournamentGroup): Set<string> {
+  const vacant = new Set<string>();
+  if (!group.graph || group.status === 'setup') return vacant;
+  const played = new Map(group.matches.map(m => [m.bracketNodeId, m]));
+  const withdrawn = new Map(group.players.map(p => [p.id, p.withdrawnAfterNode]));
+  const empty = (source: GraphSource) => {
+    if ('slot' in source) return group.graphSlots?.[source.slot] === null;
+    if (vacant.has(source.node)) return true;
+    const m = played.get(source.node);
+    if (!m || m.result === 'pending') return false;
+    const id = graphOutcome(m)[source.result];
+    return !id || withdrawn.get(id) === source.node;
+  };
+  for (const n of topology(group.graph.nodes).ordered) {
+    if (n.side !== 'reset' && !played.has(n.id) && empty(n.a) && empty(n.b)) vacant.add(n.id);
+  }
+  return vacant;
 }
 
 function recalculate(group: TournamentGroup, matches: Match[]) {
-  const players = new Map(group.players.map(p => [p.id, { ...p, points: 0, wins: 0, losses: 0,
+  const players = new Map(group.players.map(p => [p.id, { ...p, points: 0, wins: 0, losses: 0, dropped: !!p.withdrawnAfterNode, eliminated: false as boolean,
     totalGames: 0, wonGames: 0, playedAgainst: [] as string[] } satisfies Player]));
   for (const match of matches) {
     if (match.result === 'pending' || match.isPlayoff) continue;
-    const { winner, loser } = outcome(match);
+    const { winner, loser } = graphOutcome(match);
     const w = players.get(winner!);
     const l = loser && players.get(loser);
     if (w) { w.points++; w.wins++; }
-    if (match.preDrop) continue;
     if (l) l.losses++;
+    if (match.preDrop) {
+      const withdrawn = players.get(match.result === 'player1' ? match.player2Id : match.player1Id);
+      if (withdrawn) { withdrawn.dropped = true; withdrawn.losses++; }
+    }
     for (const first of [true, false]) {
       const player = players.get(first ? match.player1Id : match.player2Id);
       if (!player) continue;
+      if (match.result === 'draw') { player.losses++; player.eliminated = true; }
       player.playedAgainst.push(first ? match.player2Id : match.player1Id);
       player.totalGames += (match.player1Games ?? 0) + (match.player2Games ?? 0);
       player.wonGames += (first ? match.player1Games : match.player2Games) ?? 0;
     }
+  }
+  const routes = new Set(group.graph?.nodes.flatMap(n => [n.a, n.b].flatMap(s =>
+    'node' in s ? [s.node + ':' + s.result] : [])));
+  for (const m of matches) {
+    const { loser } = graphOutcome(m);
+    const p = loser && players.get(loser);
+    if (p && !routes.has(m.bracketNodeId + ':loser')) p.eliminated = true;
   }
   return calculateAllWinRates([...players.values()], matches, group.gameType);
 }
@@ -287,11 +323,16 @@ export function resolveGraph(group: TournamentGroup, options?: { skipStats?: boo
   const graph = group.graph;
   if (!graph || validateGraph(graph).length) return group;
   const graphSlots = group.graphSlots ?? Array.from({ length: graph.size }, (_, i) => group.players[i]?.id ?? null);
+  const withdrawals = new Map(group.players.map(p => [p.id, p.withdrawnAfterNode]));
   const prior = new Map(group.matches.map(m => [m.bracketNodeId, m]));
   const matches: Match[] = [];
   const results = new Map<string, Outcome>();
   const empty = { winner: null, loser: null };
-  const lookup = (src: GraphSource) => 'slot' in src ? graphSlots[src.slot] : results.get(src.node)?.[src.result];
+  const lookup = (src: GraphSource) => {
+    if ('node' in src) return results.get(src.node)?.[src.result];
+    const id = graphSlots[src.slot];
+    return id && withdrawals.get(id) === 'slot' ? null : id;
+  };
   let totalRounds = 0;
   let currentRound = 0;
   for (const n of topology(graph.nodes).ordered) {
@@ -305,7 +346,7 @@ export function resolveGraph(group: TournamentGroup, options?: { skipStats?: boo
       // prior reset match yet, so checking its player2Id would suppress the
       // reset forever.
       const finalMatch = prior.get(n.a.node);
-      if (!finalMatch || finalMatch.result !== 'player2') {
+      if (!finalMatch || finalMatch.preDrop || finalMatch.result !== 'player2') {
         results.set(n.id, empty);
         continue;
       }
@@ -317,12 +358,17 @@ export function resolveGraph(group: TournamentGroup, options?: { skipStats?: boo
     const player2Id = a && b ? b : 'bye';
     const fresh: Match = { id: `graph:${group.id}:${n.id}`, bracketNodeId: n.id, round: n.round, player1Id, player2Id, result: 'pending' };
     const samePair = old && old.player1Id === player1Id && old.player2Id === player2Id;
-    let match = samePair && old.result !== 'draw' ? old : fresh;
+    let match = samePair ? old : fresh;
     if (player2Id === 'bye') {
       match = { ...fresh, id: match.id, isBye: true, result: 'player1', player1Games: getEliminationByeWins(n.gameType), player2Games: 0 };
     }
     matches.push(match);
-    if (match.result !== 'pending') results.set(n.id, outcome(match));
+    if (match.result !== 'pending') {
+      const route = graphOutcome(match);
+      if (route.winner && withdrawals.get(route.winner) === n.id) route.winner = null;
+      if (route.loser && withdrawals.get(route.loser) === n.id) route.loser = null;
+      results.set(n.id, route);
+    }
   }
   const complete = results.size === graph.nodes.length;
   return { ...group, graphSlots, matches, totalRounds, currentRound, status: complete ? 'completed' : 'in_progress',
@@ -344,10 +390,11 @@ export function graphRanks(group: TournamentGroup): Map<string, number> {
   for (const node of group.graph.nodes) {
     const match = matches.get(node.id);
     if (!match || match.result === 'pending') continue;
-    if (node.side === 'final' && group.graph.finalMode === 'reset' && match.result === 'player2') continue;
-    const { winner, loser } = outcome(match);
+    if (node.side === 'final' && group.graph.finalMode === 'reset' && !match.preDrop && match.result === 'player2') continue;
+    const { winner, loser } = graphOutcome(match);
     if (winner && node.winnerRank) ranks.set(winner, node.winnerRank);
     if (loser && node.loserRank) ranks.set(loser, node.loserRank);
   }
+  for (const player of group.players) if (player.dropped) ranks.delete(player.id);
   return ranks;
 }

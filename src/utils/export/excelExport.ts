@@ -1,13 +1,14 @@
 import type { Player, Match, GameType, PairingType, TournamentGroup } from '../../types';
 import type { FinalStandingPlace } from '../advancement';
 import type { StageAdvancementRecord } from '../../types';
-import { getEliminationTitleI18n, getEliminatedRound, getEliminationPlacement } from '../ranking';
+import { placementTitle, bracketPlacements, getEliminatedRound, getEliminationPlacement } from '../ranking';
 import { sortPlayers } from '../swissPairing';
 import { translations, formatText, type AppLanguage } from '../../i18n/data';
 import { writeExcelWorkbook, type ExcelExportOptions } from './excelWorkbook';
 import { buildEliminationBracketExportRows } from '../elimination';
 import { formatRecordedDoubleLoss } from '../matchResult';
-import { graphRanks } from '../matchGraph';
+import { matchNumber } from '../matchResult';
+import { graphRanks, graphVacancies } from '../matchGraph';
 
 /** 多阶段赛事导出：工作表名可带赛段前缀，并可追加汇总工作表。 */
 export interface ExcelExportExtras {
@@ -114,6 +115,7 @@ function getMatchScore(match: Match): string {
 
 function getMatchResultText(match: Match, t: TranslationTable, language: AppLanguage): string {
   if (match.isBye) return t.byeResult;
+  if (match.preDrop) return language === 'en' ? 'Forfeit' : '弃赛';
   if (match.result === 'pending') return t.pendingResult;
   if (match.result === 'draw') {
     return formatRecordedDoubleLoss(match, language === 'en');
@@ -145,6 +147,7 @@ function formatPlayerMatchHistoryTextI18n(player: Player, matches: Match[], t: T
 /** 生成排行榜表格数据（表头+行），供预览和导出共用 */
 export function getRankingTableData(group: TournamentGroup, language: AppLanguage = 'zh'): { headers: string[]; rows: (string | number)[][] } {
   const t = translations[language];
+  const places = bracketPlacements(group);
   let sortedPlayers = sortPlayers(
     group.players,
     group.gameType,
@@ -204,20 +207,20 @@ export function getRankingTableData(group: TournamentGroup, language: AppLanguag
     const uid = player.profile?.uid?.trim() ?? '';
 
     if (isSingleElimination) {
-      const position = index + 1;
+      const position = places ? places.get(player.id) ?? 0 : index + 1;
       // 单败淘汰按「淘汰名次」展示排名（同轮淘汰并列），赛段未完成时退回顺序名次。
-      const rank = group.status === 'completed' ? getEliminationPlacement(position) : position;
-      const eliminatedRound = getEliminatedRound(player, group.matches);
+      const rank = places ? position || '—' : group.status === 'completed' ? getEliminationPlacement(position) : position;
+      const eliminatedRound = group.graph ? null : getEliminatedRound(player, group.matches);
       const eliminatedText = eliminatedRound !== null
         ? formatText(t.eliminatedRound, { round: eliminatedRound })
-        : group.status === 'completed' && position === 1 ? t.champion : '-';
+        : !group.graph && group.status === 'completed' && position === 1 ? t.champion : '-';
       return [
         rank,
         participantCode,
         displayName,
         uid,
         group.status === 'completed'
-          ? getEliminationTitleI18n(position, group.totalRounds, language)
+          ? placementTitle(group, position, language)
           : '-',
         `${player.wins}-${player.losses}`,
         eliminatedText,
@@ -270,7 +273,7 @@ export function getMatchTableData(group: TournamentGroup, round: number, languag
     t.resultCol,
   ];
   const rows: (string | number)[][] = roundMatches.map((match, index) => [
-    index + 1,
+    matchNumber(group, match, index),
     getPlayerCode(group.players, match.player1Id),
     getPlayerName(group.players, match.player1Id, t),
     getPlayerUid(group.players, match.player1Id),
@@ -342,36 +345,37 @@ export function getMatchGraphTableData(
   const headers = language === 'en'
     ? ['Round', 'Match', 'Bracket', 'Source 1', 'Player 1', 'Source 2', 'Player 2', 'Score', 'Winner', 'Result']
     : ['轮次', '场次', '分组', '来源1', '选手1', '来源2', '选手2', '比分', '胜者', '结果'];
-  const rows = [...graph.nodes]
-    .sort((a, b) => a.round - b.round || a.id.localeCompare(b.id))
-    .map((node, index) => {
-      const match = group.matches.find(item => item.bracketNodeId === node.id);
-      const p1 = match ? playerMap.get(match.player1Id) : undefined;
-      const p2 = match && match.player2Id !== 'bye' ? playerMap.get(match.player2Id) : undefined;
-      const winner = match?.result === 'player2' ? p2 : match?.result === 'player1' ? p1 : undefined;
-      const score = !match || match.result === 'pending'
-        ? 'VS'
-        : `${match.player1Games ?? 0}-${match.player2Games ?? 0}`;
-      const result = !match
-        ? labels.notGenerated
-        : match.result === 'pending'
-          ? labels.pending
-          : match.isBye
-            ? (isEnglish ? 'Bye' : labels.bye)
-            : labels.completed;
-      return [
-        isEnglish ? `${labels.round} ${node.round}` : `${labels.round}${node.round}轮`,
-        index + 1,
-        node.side,
-        sourceLabel(node.a),
-        p1 ? p1.name : '',
-        sourceLabel(node.b),
-        p2 ? p2.name : (match?.isBye ? labels.bye : ''),
-        score,
-        winner ? winner.name : '',
-        result,
-      ];
-    });
+  const vacancies = graphVacancies(group);
+  const rows = graph.nodes.map(node => {
+    const match = group.matches.find(item => item.bracketNodeId === node.id);
+    const p1 = match ? playerMap.get(match.player1Id) : undefined;
+    const p2 = match && match.player2Id !== 'bye' ? playerMap.get(match.player2Id) : undefined;
+    const winner = match?.result === 'player2' ? p2 : match?.result === 'player1' ? p1 : undefined;
+    const score = !match || match.result === 'pending'
+      ? 'VS'
+      : `${match.player1Games ?? 0}-${match.player2Games ?? 0}`;
+    const result = vacancies.has(node.id) ? (isEnglish ? 'Vacant' : '空签')
+      : match?.result === 'draw' ? (isEnglish ? 'Double loss' : '双负')
+      : match?.preDrop ? (isEnglish ? 'Forfeit' : '弃赛') : !match
+      ? labels.notGenerated
+      : match.result === 'pending'
+        ? labels.pending
+        : match.isBye
+          ? (isEnglish ? 'Bye' : labels.bye)
+          : labels.completed;
+    return [
+      isEnglish ? `${labels.round} ${node.round}` : `${labels.round}${node.round}轮`,
+      node.id,
+      node.side,
+      sourceLabel(node.a),
+      p1 ? p1.name : '',
+      sourceLabel(node.b),
+      p2 ? p2.name : (match?.isBye ? labels.bye : ''),
+      score,
+      winner ? winner.name : '',
+      result,
+    ];
+  });
   return { headers, rows };
 }
 

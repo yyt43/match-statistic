@@ -340,18 +340,18 @@ export function createPoetryCupS3DraftStages(): MultiStageDraftStage[] {
 export function getPoetryCupS4Rules(isEnglish: boolean): string[] {
   return isEnglish ? [
     'Two independent groups of 32 play four BO3 Swiss rounds. The top two per group start in the upper bracket.',
-    'Up to eight remaining three-win players per group enter the breakout. Resolve ties across qualification cuts by playoff; do not promote two-win players.',
+    'Of the remaining players with at least three wins, take up to eight. If more qualify, play off for the last spot, including players tied across the cut.',
     'Two BO3 matches per entrant: 2–0 goes upper, 1–1 goes lower, 0–2 is out. The fixed bracket starts with eight players on each side.',
     'G1–G8: BO3. G9–G21: BO5. G22: one BO7, no head start or reset. Record final scores only.',
   ] : [
     'A、B 两组各 32 人，独立进行四轮 BO3 瑞士轮。每组前两名直通胜者组。',
-    '其余三胜选手每组最多 8 人进入突围赛。同战绩跨资格线须加赛，不递补两胜选手。',
+    '其余至少三胜者每组最多 8 人突围。超过 8 人时第 8 名及以后加赛，跨线完全同分者一并参加。不递补两胜者。',
     '突围赛跨组首战，次轮胜者对胜者、败者对败者，均为 BO3。两胜进胜者组，一胜进败者组，两负出局。',
     '固定签表，胜败组各 8 人。G1–G8 为 BO3，G9–G21 为 BO5，G22 单场 BO7，无起始优势、不重置。只录裁判核定的最终比分。',
   ];
 }
 
-/** 策划方案 V2.1：签位从 0 起，M/G 场号与公示签表保持一致。 */
+/** 诗意杯 S4 手册 V1.1：签位从 0 起，M/G 场号与公示签表保持一致。 */
 export function createPoetryCupS4DraftStages(): MultiStageDraftStage[] {
   const swiss = 's4-swiss';
   const breakout = 's4-breakout';
@@ -370,14 +370,18 @@ export function createPoetryCupS4DraftStages(): MultiStageDraftStage[] {
   const gSeeds = [
     seed('A组', 1), fromM(12), seed('B组', 2), fromM(9),
     seed('B组', 1), fromM(10), seed('A组', 2), fromM(11),
-    fromM(9, 'loser'), fromM(14), fromM(10, 'loser'), fromM(13),
-    fromM(11, 'loser'), fromM(16), fromM(12, 'loser'), fromM(15),
+    fromM(9, 'loser'), fromM(14), fromM(11, 'loser'), fromM(16),
+    fromM(12, 'loser'), fromM(15), fromM(10, 'loser'), fromM(13),
   ];
-  const firstRound = (prefix: 'M' | 'G'): GraphNode[] => Array.from({ length: 8 }, (_, i) => ({
-    id: `${prefix}${i + 1}`, round: 1, side: prefix === 'M' ? 'custom' : i < 4 ? 'upper' : 'lower',
-    a: { slot: i * 2 }, b: { slot: i * 2 + 1 }, gameType: 'bo3',
-    ...(prefix === 'G' && i >= 4 ? { loserRank: 13 } : {}),
-  }));
+  const firstRound = (prefix: 'M' | 'G'): GraphNode[] => Array.from({ length: 8 }, (_, i) => {
+    // Upper seeds stay first in the slot editor; V1.1 numbers lower matches first.
+    const slot = (prefix === 'G' ? (i + 4) % 8 : i) * 2;
+    return {
+      id: prefix + (i + 1), round: 1, side: prefix === 'M' ? 'custom' : i < 4 ? 'lower' : 'upper',
+      a: { slot }, b: { slot: slot + 1 }, gameType: 'bo3',
+      ...(prefix === 'G' && i < 4 ? { loserRank: 13 } : {}),
+    };
+  });
   const m = firstRound('M');
   for (let n = 9; n <= 16; n++) {
     const first = 1 + 2 * ((n - 9) % 4);
@@ -396,20 +400,20 @@ export function createPoetryCupS4DraftStages(): MultiStageDraftStage[] {
       ...(side === 'final' ? { winnerRank: 1 } : {}),
     });
   }
-  match('G9', 2, 'lower', loss(1), win(5), 9);
-  match('G10', 2, 'lower', loss(2), win(7), 9);
-  match('G11', 2, 'lower', loss(3), win(8), 9);
-  match('G12', 2, 'lower', loss(4), win(6), 9);
-  match('G13', 2, 'upper', win(1), win(2));
-  match('G14', 2, 'upper', win(3), win(4));
-  match('G15', 3, 'lower', win(9), win(10), 7);
-  match('G16', 3, 'lower', win(11), win(12), 7);
-  match('G17', 4, 'lower', win(15), loss(14), 5);
-  match('G18', 4, 'lower', win(16), loss(13), 5);
-  match('G19', 3, 'upper', win(13), win(14));
-  match('G20', 5, 'lower', win(17), win(18), 4);
-  match('G21', 6, 'lower', loss(19), win(20), 3);
-  match('G22', 7, 'final', win(19), win(21), 2);
+  match('G9', 2, 'lower', loss(5), win(1), 9);
+  match('G10', 2, 'lower', loss(6), win(2), 9);
+  match('G11', 2, 'lower', loss(7), win(3), 9);
+  match('G12', 2, 'lower', loss(8), win(4), 9);
+  match('G13', 3, 'lower', win(9), win(10), 7);
+  match('G14', 3, 'lower', win(11), win(12), 7);
+  match('G15', 2, 'upper', win(5), win(6));
+  match('G16', 2, 'upper', win(7), win(8));
+  match('G17', 4, 'lower', win(13), loss(16), 5);
+  match('G18', 4, 'lower', win(14), loss(15), 5);
+  match('G19', 5, 'lower', win(17), win(18), 4);
+  match('G20', 3, 'upper', win(15), win(16));
+  match('G21', 6, 'lower', loss(20), win(19), 3);
+  match('G22', 7, 'final', win(20), win(21), 2);
 
   return [
     {
@@ -419,10 +423,10 @@ export function createPoetryCupS4DraftStages(): MultiStageDraftStage[] {
       tiebreakRules: ['opponentWinRate', 'gameWinRate', 'opponentGameWinRate'],
       advancementPlan: { slots: [
         { id: 's4-direct', targetStageId: finals, selectors: [
-          { fromRank: 1, toRank: 2, qualificationPlayoff: true },
+          { fromRank: 1, toRank: 2, minWins: 3, qualificationPlayoff: true },
         ] },
         { id: 's4-three-wins', targetStageId: breakout, selectors: [
-          { fromRank: 3, toRank: 10, minWins: 3, maxWins: 3, perGroup: 8, qualificationPlayoff: true },
+          { fromRank: 3, toRank: 10, minWins: 3, maxWins: 4, perGroup: 8, qualificationPlayoff: true },
         ] },
       ] },
     },

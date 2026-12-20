@@ -35,7 +35,7 @@ self.onmessage = (event: MessageEvent<ExcelWorkerRequest>) => {
         });
       });
       self.postMessage({ id: request.id, phase: 'writing', progress: 90 });
-      const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+      const buffer = XLSX.writeXLSX(workbook, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
       self.postMessage({ id: request.id, phase: 'writing', progress: 100 });
       self.postMessage({ id: request.id, buffer }, [buffer]);
       return;

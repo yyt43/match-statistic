@@ -2,11 +2,11 @@
 
 [中文 README](./README.md)
 
-Current version: v0.8.0
+Current version: v0.8.1
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Pages](https://img.shields.io/badge/Deploy-GitHub%20Pages-blue)](https://yyt43.github.io/match-statistic/)
-[![Release](https://img.shields.io/badge/Release-v0.8.0-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.8.0)
+[![Release](https://img.shields.io/badge/Release-v0.8.1-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.8.1)
 
 A browser-based tool for small card-game, tabletop, and competitive events. Organize groups, generate pairings, record scores, calculate standings, and export results. Supports Swiss, single-elimination, double-elimination, and custom bracket graphs with BO1, BO3, BO5, or BO7 matches.
 
@@ -22,11 +22,15 @@ A browser-based tool for small card-game, tabletop, and competitive events. Orga
 
 Open **Help & instructions** in the app for pairing, ranking, bye, withdrawal, and tiebreak playoff rules, as well as keyboard shortcuts. Before running an official event, you can use test mode to simulate the schedule and check pairings and standings against your event rules.
 
+## Double losses and withdrawals
+
+Single elimination, double elimination, custom brackets (including breakout) and qualification playoffs accept double losses and forfeits. A double loss records 0:0 without a reason and leaves both outgoing slots vacant. An ordinary loss follows the bracket; a forfeit gives the opponent a win and removes the forfeiting player from later matches. Use dropout management to withdraw or reinstate a player between matches without changing the preceding score. Review any affected results before confirming. One vacancy gives a bye, two vacancies propagate, and a double loss in the final does not award a title.
+
 ## Poetry Cup S4
 
-Choose **Multi-stage event → Poetry Cup S4** and import two groups of 32. After four Swiss rounds, check the two direct qualifiers per group and the remaining three-win players. Resolve any disputed cutoffs before confirming advancement.
+Choose **Multi-stage event → Poetry Cup S4** and import two groups of 32. After four Swiss rounds, take two direct qualifiers per group by wins and three tiebreakers. Play off exact ties across that cut. Of the remaining players with at least three wins, take up to eight for breakout. If more qualify, eighth place onward play off, including the whole tied group if seventh and eighth are tied. The advancement preview uses playoff results.
 
-In the two-round breakout, 2–0 players join the direct qualifiers in the upper bracket and 1–1 players enter the lower bracket. Record any ready match, even G5 before G1. Both opening rounds are BO3, G9–G21 are BO5, and G22 is one BO7 with no starting advantage or reset. Referees handle deck rules, bans, and in-game double losses; enter only the final match score. Adding a player to a new destination in the advancement preview replaces that player’s previous destination; reverting an upstream stage clears all downstream advancement records as well.
+In the two-round breakout, 2–0 players join the direct qualifiers in the upper bracket and 1–1 players enter the lower bracket. New events follow handbook V1.1: G1–G4 start in the lower bracket, G5–G8 in the upper bracket. G9 takes the loser of G5 and the winner of G1. Existing saves retain their original nodes. Both opening rounds are BO3, G9–G21 are BO5, and G22 is one BO7 with no starting advantage or reset. Referees handle deck rules, bans, and in-game double losses; enter only the final match score. Adding a player to a new destination in the advancement preview replaces that player’s previous destination; reverting an upstream stage clears all downstream advancement records as well.
 
 Run `npm run verify:s4` for type checks, lint, all tests, production build, size budgets and browser checks. The simulated 166-match replay includes backup recovery. Set `BROWSER_PATH` if Chrome or Edge is not detected.
 
