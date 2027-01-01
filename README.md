@@ -2,11 +2,11 @@
 
 [English README](./README.en.md)
 
-当前版本：v0.8.1
+当前版本：v0.8.2
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Pages](https://img.shields.io/badge/Deploy-GitHub%20Pages-blue)](https://yyt43.github.io/match-statistic/)
-[![Release](https://img.shields.io/badge/Release-v0.8.1-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.8.1)
+[![Release](https://img.shields.io/badge/Release-v0.8.2-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.8.2)
 
 面向小型牌类、桌游和竞技赛事的浏览器工具，可分组、排对阵、录赛果、计算排名和导出成绩。支持瑞士轮、单败淘汰、双败淘汰和自定义签表，以及 BO1 / BO3 / BO5 / BO7。
 

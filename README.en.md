@@ -2,11 +2,11 @@
 
 [中文 README](./README.md)
 
-Current version: v0.8.1
+Current version: v0.8.2
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub Pages](https://img.shields.io/badge/Deploy-GitHub%20Pages-blue)](https://yyt43.github.io/match-statistic/)
-[![Release](https://img.shields.io/badge/Release-v0.8.1-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.8.1)
+[![Release](https://img.shields.io/badge/Release-v0.8.2-orange)](https://github.com/yyt43/match-statistic/releases/tag/v0.8.2)
 
 A browser-based tool for small card-game, tabletop, and competitive events. Organize groups, generate pairings, record scores, calculate standings, and export results. Supports Swiss, single-elimination, double-elimination, and custom bracket graphs with BO1, BO3, BO5, or BO7 matches.
 

@@ -105,15 +105,6 @@ export async function generateImage(
         const clonedElement = clonedDoc.getElementById(elementId);
         if (!clonedElement) return;
 
-        // html2canvas can place CJK text below the visual center of small badges.
-        // Compensate only in the export clone so the live preview stays centered.
-        clonedDoc.querySelectorAll<HTMLElement>('[data-image-text-optical-center], [data-image-text-offset-y]').forEach(text => {
-          const configuredOffset = Number(text.dataset.imageTextOffsetY);
-          const offset = Number.isFinite(configuredOffset) ? configuredOffset : -6.5;
-          text.style.position = 'relative';
-          text.style.top = `${offset}px`;
-        });
-
         clonedDoc.querySelectorAll<HTMLElement>('[data-bracket-round]').forEach(node => {
           node.style.transform = 'none';
         });

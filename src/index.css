@@ -27,6 +27,13 @@ body {
   color: #e2e8f0;
 }
 
+/* html2canvas measures baselines with a 1px image in the live body, outside
+   #root. Tailwind's block reset puts that probe on a second line and shifts
+   every exported glyph down. Changing the export clone alone cannot fix it. */
+body > div:not(#root) > img[width="1"][height="1"] {
+  display: inline;
+}
+
 /* Keep page content clear of notches in edge-to-edge and installed modes. */
 #root {
   padding-top: env(safe-area-inset-top, 0px);

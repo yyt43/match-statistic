@@ -279,15 +279,16 @@ export function GraphBracketImageView({
                   top: side === 1 ? 24 : 82,
                   height: 58,
                   boxSizing: 'border-box',
-                  padding: '6px 34px 4px 10px',
+                  padding: '4px 34px 4px 10px',
                   background: winner ? COLORS.winnerRow : 'transparent',
                   borderLeft: winner ? `2px solid ${COLORS.winnerBorder}` : '2px solid transparent',
                 }}
               >
                 <div
                   style={{
-                    height: 22,
-                    lineHeight: '22px',
+                    // Leave room for fallback CJK fonts and Latin descenders inside the ellipsis clip.
+                    height: 26,
+                    lineHeight: '26px',
                     overflow: 'hidden',
                     whiteSpace: 'nowrap',
                     textOverflow: 'ellipsis',
@@ -300,8 +301,8 @@ export function GraphBracketImageView({
                 </div>
                 <div
                   style={{
-                    height: 16,
-                    lineHeight: '16px',
+                    height: 20,
+                    lineHeight: '20px',
                     overflow: 'hidden',
                     whiteSpace: 'nowrap',
                     textOverflow: 'ellipsis',
