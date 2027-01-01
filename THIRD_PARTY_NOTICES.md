@@ -21,5 +21,5 @@
 ## 已知供应链例外（需人工定期复核）
 
 1. **SheetJS (xlsx)** 的依赖地址是 `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`，不在 npm registry 上。因此 `npm audit`、Dependabot、dependency-review 都不会覆盖它，只依赖 `package-lock.json` 里的 integrity 校验。升级时必须手工改 `package.json` 里的 URL，并顺带核对官方发布说明。
-2. **`overrides` 里的 `postcss-selector-parser: 7.1.6`** 是绕过某个上游解析问题（Tailwind 3 与新版 postcss-selector-parser 的兼容性）的固定版本，改动前请先确认 Tailwind 侧是否还依赖该行为。
+2. **Workbox 构建依赖**：`workbox-build@7.4.1` 声明的 `glob@^11.0.1` 不包含所需修复。仅在 `workbox-build` 下覆盖为 `^15.0.14`，允许后续兼容更新。上游支持已修复版本后应移除此覆盖，并运行 `npm audit`、`npm run build` 和 `npm run smoke:offline` 验证离线缓存。
 3. **远程字体**：Orbitron / JetBrains Mono / Inter 通过 Google Fonts 加载（见 `src/utils/loadWebFonts.ts`）。离线或网络受限时自动回落系统字体，不影响功能；如需彻底自托管可替换为本地 woff2，并同步检查离线缓存与视觉基线。
