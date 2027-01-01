@@ -672,6 +672,7 @@ async function runDoubleEliminationSmoke(browser) {
     }
     await uidInput.fill('810000099');
     await uidInput.blur();
+    await players.locator('input[value="Diana"]').fill('测试选手gyp');
     await page.waitForFunction(() =>
       Array.from(document.querySelectorAll('#workspace-players input'))
         .some(input => input.value === '810000099')
@@ -728,10 +729,56 @@ async function runDoubleEliminationSmoke(browser) {
     if (exportClipped > 0) {
       throw new Error(`Double-elimination bracket PNG has ${exportClipped} clipped match cards.`);
     }
+    await page.getByRole('button', { name: 'Download image' }).click();
+    await readCapturedBlob(page, 0);
+    await assertBracketText(preview);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   } finally {
     await context.close();
   }
+}
+
+async function assertBracketText(preview) {
+  const lines = await preview.evaluate(async root => {
+    const image = await createImageBitmap(window.__capturedBlobs.get(window.__capturedDownloads[0].href));
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    image.close();
+    const origin = root.getBoundingClientRect();
+    const scale = canvas.width / root.offsetWidth;
+    const meta = Array.from(root.querySelectorAll('[data-graph-node] div'))
+      .filter(el => !el.children.length && el.textContent.includes('UID '));
+    return meta.flatMap(el => [el.previousElementSibling, el]).map(line => {
+      const rect = line.getBoundingClientRect();
+      const style = getComputedStyle(line);
+      ctx.font = `${style.fontWeight} ${parseFloat(style.fontSize) * scale}px ${style.fontFamily}`;
+      const text = line.textContent;
+      const metrics = ctx.measureText(text);
+      const expected = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+      const pixels = ctx.getImageData(
+        Math.round((rect.left - origin.left) * scale), Math.round((rect.top - origin.top) * scale),
+        Math.round(rect.width * scale), Math.round(rect.height * scale)
+      );
+      // Measure the ink in the downloaded PNG, not just the preview's line box.
+      const threshold = pixels.data[1] + 40; // Contrast against the card's dark background.
+      let top = pixels.height;
+      let bottom = -1;
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        if (pixels.data[i + 1] < threshold) continue;
+        const y = Math.floor(i / 4 / pixels.width);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      return { text, expected, actual: Math.max(0, bottom - top + 1), top, bottom, height: pixels.height };
+    });
+  });
+  assert.equal(lines.length, 8);
+  assert.ok(lines.some(line => line.text.includes('测试选手gyp')));
+  const clipped = lines.filter(line => line.actual < line.expected - 2 || line.bottom === line.height - 1 || line.top === 0);
+  assert.deepEqual(clipped, [], 'Clipped bracket text in downloaded PNG');
 }
 
 async function runCustomBracketSmoke(browser) {

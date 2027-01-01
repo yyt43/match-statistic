@@ -137,8 +137,7 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
   const today = new Date();
   const dateLabel = `${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}`;
 
-  // html2canvas 会把带 text-overflow: ellipsis 的文字裁掉下半截，
-  // 所以导出图里改为按字符数确定性截断，不再依赖 CSS 省略号。
+  // 单败导出按字符数确定性截断，避免长昵称挤占比分栏。
   const truncateLabel = (text: string, maxChars: number): string => {
     const chars = Array.from(text);
     return chars.length > maxChars ? `${chars.slice(0, maxChars).join('')}…` : text;
@@ -181,8 +180,7 @@ export function BracketImageView({ group, isEnglish }: BracketImageViewProps) {
     } else {
       nameLabel = isEnglish ? 'TBD' : '待定';
     }
-    // 用绝对定位排三列，而不是 flex：html2canvas 对 flex 行的文字测量不稳定，
-    // 导出时会按错误的行高裁剪中文字形（上半截可见、下半截丢失）。
+    // 固定编号、昵称和比分三列的位置，让各轮的内容对齐。
     return (
       <div
         key={`${node.id}-${side}`}

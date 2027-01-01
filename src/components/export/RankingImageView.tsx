@@ -9,9 +9,6 @@ import { graphRanks } from '../../utils/matchGraph';
 import { getCumulativeStats } from '../../utils/export/cumulativeStats';
 import { useTournamentStore } from '../../store/useTournamentStore';
 
-const EXPORT_BADGE_TEXT_OFFSET_Y = -6;
-const EXPORT_LEGEND_TEXT_OFFSET_Y = -2.5;
-
 interface RankingImageViewProps {
   /** 导出弹窗预览/批量截图时传入目标小组，不传则沿用全局当前小组。 */
   group?: TournamentGroup;
@@ -177,7 +174,7 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
                           verticalAlign: 'middle',
                           lineHeight: '14px',
                         }}>
-                          <span data-image-text-offset-y={EXPORT_BADGE_TEXT_OFFSET_Y}>{t.eliminatedMarkImage}</span>
+                          {t.eliminatedMarkImage}
                         </span>
                       )}
                       {player.dropped && (
@@ -193,7 +190,7 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
                           verticalAlign: 'middle',
                           lineHeight: '14px',
                         }}>
-                          <span data-image-text-offset-y={EXPORT_BADGE_TEXT_OFFSET_Y}>{t.droppedMarkImage}</span>
+                          {t.droppedMarkImage}
                         </span>
                       )}
                     </span>
@@ -296,16 +293,16 @@ export function RankingImageView({ group }: RankingImageViewProps = {}) {
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '24px', margin: '0 auto', flexWrap: 'wrap', justifyContent: 'center' }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ display: 'inline-flex', width: '14px', height: '14px', borderRadius: '3px', background: '#ef4444', color: '#fff', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontWeight: 700 }}><span data-image-text-offset-y={EXPORT_LEGEND_TEXT_OFFSET_Y}>{t.winCell}</span></span>{t.winLegend}
+            <span style={{ display: 'inline-flex', width: '14px', height: '14px', borderRadius: '3px', background: '#ef4444', color: '#fff', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontWeight: 700 }}>{t.winCell}</span>{t.winLegend}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ display: 'inline-flex', width: '14px', height: '14px', borderRadius: '3px', background: '#000', border: '1px solid #475569', color: '#fff', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontWeight: 700 }}><span data-image-text-offset-y={EXPORT_LEGEND_TEXT_OFFSET_Y}>{t.lossCell}</span></span>{t.lossLegend}
+            <span style={{ display: 'inline-flex', width: '14px', height: '14px', borderRadius: '3px', background: '#000', border: '1px solid #475569', color: '#fff', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontWeight: 700 }}>{t.lossCell}</span>{t.lossLegend}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ display: 'inline-flex', width: '14px', height: '14px', borderRadius: '3px', background: '#14b8a6', color: '#fff', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontWeight: 700 }}><span data-image-text-offset-y={EXPORT_LEGEND_TEXT_OFFSET_Y}>{t.drawCell}</span></span>{t.drawLegend}
+            <span style={{ display: 'inline-flex', width: '14px', height: '14px', borderRadius: '3px', background: '#14b8a6', color: '#fff', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontWeight: 700 }}>{t.drawCell}</span>{t.drawLegend}
           </span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ display: 'inline-flex', width: '14px', height: '14px', borderRadius: '3px', background: '#f59e0b', color: '#fff', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontWeight: 700 }}><span data-image-text-offset-y={EXPORT_LEGEND_TEXT_OFFSET_Y}>{t.byeCell}</span></span>{t.byeLegend}
+            <span style={{ display: 'inline-flex', width: '14px', height: '14px', borderRadius: '3px', background: '#f59e0b', color: '#fff', alignItems: 'center', justifyContent: 'center', fontSize: '8px', fontWeight: 700 }}>{t.byeCell}</span>{t.byeLegend}
           </span>
           <span style={{ marginLeft: '12px', color: '#64748b' }}>
             {isSingleElimination
